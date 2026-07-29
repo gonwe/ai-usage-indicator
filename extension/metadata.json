@@ -1,0 +1,8 @@
+{
+  "uuid": "ai-usage@gonwex-gmail.com",
+  "name": "AI Usage Indicator",
+  "description": "显示 Codex 使用额度和 DeepSeek API 余额",
+  "version": 1,
+  "shell-version": ["50"],
+  "settings-schema": "org.gnome.shell.extensions.ai-usage"
+}

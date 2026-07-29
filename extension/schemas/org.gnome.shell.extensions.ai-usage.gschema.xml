@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<schemalist>
+  <schema
+    id="org.gnome.shell.extensions.ai-usage"
+    path="/org/gnome/shell/extensions/ai-usage/">
+    <key name="show-remaining" type="b">
+      <default>true</default>
+      <summary>Show remaining percentage</summary>
+      <description>Display remaining quota instead of used percentage.</description>
+    </key>
+    <key name="refresh-interval" type="u">
+      <default>300</default>
+      <summary>Refresh interval</summary>
+      <description>Automatic background refresh interval in seconds.</description>
+    </key>
+    <key name="deepseek-api-key" type="s">
+      <default>""</default>
+      <summary>DeepSeek API key</summary>
+      <description>DeepSeek API key entered from preferences.</description>
+    </key>
+  </schema>
+</schemalist>
