@@ -1,4 +1,27 @@
-# 🤖 AI Usage Indicator
+# AI Usage Indicator
+
+[English](#ai-usage-indicator) | [简体中文](#简体中文)
+
+A GNOME Shell extension for displaying AI API usage quotas and balances in the top panel. Supports Codex usage and DeepSeek API balance. Built with GJS and GLib/Gio; the existing project targets GNOME 45+.
+
+## Installation
+
+```bash
+cp -r extension ~/.local/share/gnome-shell/extensions/ai-usage@gonwex-gmail.com
+gnome-extensions enable ai-usage@gonwex-gmail.com
+```
+
+Restart GNOME Shell before enabling the extension (on X11 use Alt+F2, then r; on Wayland sign out and back in). Alternatively install the existing extension ZIP archive.
+
+## Configuration
+
+Open extension preferences and configure the Codex and DeepSeek API keys. Never commit your API keys.
+
+## License
+
+MIT © Gonwe.
+
+## 简体中文
 
 GNOME Shell 扩展 — 在顶部面板实时显示 AI API 使用额度。
 
