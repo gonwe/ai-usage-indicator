@@ -2,6 +2,8 @@
 
 [English](#ai-usage-indicator) | [简体中文](#简体中文)
 
+Maintainer: [gonwe](https://github.com/gonwe) · [Project standards](https://github.com/gonwe/gonwe/blob/main/PROJECT_STANDARDS.md)
+
 A GNOME Shell extension for displaying AI API usage quotas and balances in the top panel. Supports Codex usage and DeepSeek API balance. Built with GJS and GLib/Gio; the existing project targets GNOME 45+.
 
 ## Installation
