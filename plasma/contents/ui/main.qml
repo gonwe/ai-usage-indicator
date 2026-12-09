@@ -44,7 +44,24 @@ PlasmoidItem {
             description: result ? result.description : ""
         }
     })
+
     readonly property color secondaryText: Kirigami.Theme.disabledTextColor
+    readonly property color vivoBlue: "#415FFF"
+    readonly property color vivoBlueDeep: "#3049E6"
+    readonly property color vivoBlueSoft: Qt.rgba(0.255, 0.373, 1.0, 0.12)
+    readonly property color warnColor: "#FF8A00"
+    readonly property color dangerColor: "#F5455C"
+    readonly property color cardColor: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.05)
+
+    readonly property var overallMinRemaining: {
+        let minVal = null
+        for (let i = 0; i < activeProviders.length; i++) {
+            const pMin = providerMinRemaining(activeProviders[i])
+            if (pMin !== null && (minVal === null || pMin < minVal))
+                minVal = pMin
+        }
+        return minVal
+    }
 
     function iconUrl(providerId) {
         return Qt.resolvedUrl("../icons/" + providerId + "-symbolic.svg")
@@ -75,13 +92,19 @@ PlasmoidItem {
         return dateStr + "（" + Math.max(1, mins) + "分后）"
     }
 
+    function statusColor(remaining) {
+        if (remaining === undefined || remaining === null)
+            return root.vivoBlue
+        if (remaining < 20)
+            return root.dangerColor
+        if (remaining < 50)
+            return root.warnColor
+        return root.vivoBlue
+    }
+
     function metricValueColor(metricItem) {
-        if (metricItem && metricItem.remaining !== undefined && metricItem.remaining !== null) {
-            if (metricItem.remaining < 20)
-                return Kirigami.Theme.negativeTextColor
-            if (metricItem.remaining < 50)
-                return Kirigami.Theme.neutralTextColor
-        }
+        if (metricItem && metricItem.remaining !== undefined && metricItem.remaining !== null)
+            return root.statusColor(metricItem.remaining)
         return Kirigami.Theme.textColor
     }
 
@@ -144,7 +167,6 @@ PlasmoidItem {
     toolTipSubText: formatTooltipText()
     toolTipTextFormat: Text.PlainText
 
-    // Update countdown clock every 60 seconds.
     Timer {
         id: countdownTimer
         interval: 60000
@@ -153,7 +175,6 @@ PlasmoidItem {
         onTriggered: root.nowMs = Date.now()
     }
 
-    // Run one unconditional refresh after login services have settled.
     Timer {
         id: startupRefreshRetry
         interval: 30000
@@ -237,235 +258,449 @@ PlasmoidItem {
         }
     }
 
-    fullRepresentation: ColumnLayout {
+    fullRepresentation: Item {
         id: popupRoot
-        spacing: Kirigami.Units.smallSpacing
-        implicitWidth: 660
-        implicitHeight: 520
+        implicitWidth: 720
+        implicitHeight: 580
 
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.mediumSpacing
+        ColumnLayout {
+            anchors.fill: parent
+            anchors.margins: Kirigami.Units.largeSpacing
+            spacing: Kirigami.Units.largeSpacing
 
-            Kirigami.Icon {
-                source: "view-statistics"
-                Layout.preferredWidth: Kirigami.Units.iconSizes.large
-                Layout.preferredHeight: Kirigami.Units.iconSizes.large
-            }
-
-            ColumnLayout {
+            // Vivo OriginOS-style Hero Banner
+            Rectangle {
                 Layout.fillWidth: true
-                spacing: 0
-
-                QQC2.Label {
-                    text: "AI 用量"
-                    font.bold: true
-                    font.pointSize: Kirigami.Theme.defaultFont.pointSize + 2
+                Layout.preferredHeight: 96
+                radius: 20
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0.0; color: "#5B7BFF" }
+                    GradientStop { position: 1.0; color: "#3D5AFE" }
                 }
 
-                QQC2.Label {
-                    text: root.quotaData.updatedAt
-                        ? "更新于 " + root.formatTime(root.quotaData.updatedAt)
-                        : "正在等待首次刷新"
-                    color: root.secondaryText
-                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                }
-            }
+                RowLayout {
+                    anchors.fill: parent
+                    anchors.leftMargin: Kirigami.Units.largeSpacing * 1.25
+                    anchors.rightMargin: Kirigami.Units.largeSpacing * 1.25
+                    spacing: Kirigami.Units.largeSpacing
 
-            QQC2.ToolButton {
-                icon.name: "view-refresh"
-                text: "刷新"
-                display: QQC2.AbstractButton.IconOnly
-                QQC2.ToolTip.text: "立即刷新"
-                QQC2.ToolTip.visible: hovered
-                onClicked: root.refreshNow()
-            }
-
-            QQC2.ToolButton {
-                icon.name: "configure"
-                text: "设置"
-                display: QQC2.AbstractButton.IconOnly
-                QQC2.ToolTip.text: "打开设置"
-                QQC2.ToolTip.visible: hovered
-                onClicked: root.openSettings()
-            }
-        }
-
-        Kirigami.Separator {
-            Layout.fillWidth: true
-        }
-
-        QQC2.ScrollView {
-            id: cardsScroll
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            clip: true
-            contentWidth: availableWidth
-
-            GridLayout {
-                id: cardsGrid
-                width: cardsScroll.availableWidth
-                columns: width >= 570 ? 2 : 1
-                columnSpacing: Kirigami.Units.smallSpacing
-                rowSpacing: Kirigami.Units.smallSpacing
-
-                Repeater {
-                    model: root.activeProviders
-
-                    delegate: Rectangle {
-                        id: providerCard
-                        required property var modelData
+                    ColumnLayout {
                         Layout.fillWidth: true
-                        Layout.preferredWidth: cardsGrid.columns === 2 ? (cardsGrid.width - cardsGrid.columnSpacing) / 2 : cardsGrid.width
-                        Layout.alignment: Qt.AlignTop
-                        implicitHeight: cardContent.implicitHeight + Kirigami.Units.largeSpacing * 2
-                        radius: Kirigami.Units.cornerRadius
-                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.045)
-                        border.width: 1
-                        border.color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.10)
+                        spacing: 4
 
-                        ColumnLayout {
-                            id: cardContent
-                            anchors.fill: parent
-                            anchors.margins: Kirigami.Units.mediumSpacing
-                            spacing: Kirigami.Units.smallSpacing
+                        QQC2.Label {
+                            text: "AI 用量"
+                            color: "white"
+                            font.pointSize: Kirigami.Theme.defaultFont.pointSize + 6
+                            font.weight: Font.DemiBold
+                        }
 
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: Kirigami.Units.smallSpacing
+                        QQC2.Label {
+                            text: root.quotaData.updatedAt
+                                ? "更新于 " + root.formatTime(root.quotaData.updatedAt) + " · " + root.activeProviders.length + " 个来源"
+                                : "正在等待首次刷新"
+                            color: "white"
+                            opacity: 0.85
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        }
+                    }
 
-                                Kirigami.Icon {
-                                    source: root.iconUrl(providerCard.modelData.id)
-                                    isMask: true
-                                    color: Kirigami.Theme.textColor
-                                    Layout.preferredWidth: Kirigami.Units.iconSizes.medium
-                                    Layout.preferredHeight: Kirigami.Units.iconSizes.medium
-                                }
+                    ColumnLayout {
+                        visible: root.overallMinRemaining !== null
+                        spacing: 0
+                        Layout.alignment: Qt.AlignVCenter
 
-                                QQC2.Label {
+                        QQC2.Label {
+                            Layout.alignment: Qt.AlignRight
+                            text: root.overallMinRemaining !== null
+                                ? Math.round(root.overallMinRemaining) + "%"
+                                : ""
+                            color: "white"
+                            font.pointSize: Kirigami.Theme.defaultFont.pointSize + 12
+                            font.weight: Font.Bold
+                        }
+
+                        QQC2.Label {
+                            Layout.alignment: Qt.AlignRight
+                            text: "最低剩余"
+                            color: "white"
+                            opacity: 0.85
+                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                        }
+                    }
+
+                    RowLayout {
+                        spacing: Kirigami.Units.smallSpacing
+                        Layout.alignment: Qt.AlignVCenter
+
+                        Rectangle {
+                            width: 32
+                            height: 32
+                            radius: 16
+                            color: refreshMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.18)
+
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                source: "view-refresh"
+                                isMask: true
+                                color: "white"
+                            }
+
+                            MouseArea {
+                                id: refreshMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.refreshNow()
+                            }
+
+                            QQC2.ToolTip.visible: refreshMouse.containsMouse
+                            QQC2.ToolTip.text: "立即刷新"
+                        }
+
+                        Rectangle {
+                            width: 32
+                            height: 32
+                            radius: 16
+                            color: settingsMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.18)
+
+                            Kirigami.Icon {
+                                anchors.centerIn: parent
+                                width: 18
+                                height: 18
+                                source: "configure"
+                                isMask: true
+                                color: "white"
+                            }
+
+                            MouseArea {
+                                id: settingsMouse
+                                anchors.fill: parent
+                                hoverEnabled: true
+                                cursorShape: Qt.PointingHandCursor
+                                onClicked: root.openSettings()
+                            }
+
+                            QQC2.ToolTip.visible: settingsMouse.containsMouse
+                            QQC2.ToolTip.text: "打开设置"
+                        }
+                    }
+                }
+            }
+
+            QQC2.ScrollView {
+                id: cardsScroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                clip: true
+                contentWidth: availableWidth
+
+                GridLayout {
+                    id: cardsGrid
+                    width: cardsScroll.availableWidth
+                    columns: width >= 600 ? 2 : 1
+                    columnSpacing: Kirigami.Units.mediumSpacing
+                    rowSpacing: Kirigami.Units.mediumSpacing
+
+                    Repeater {
+                        model: root.activeProviders
+
+                        delegate: Rectangle {
+                            id: providerCard
+                            required property var modelData
+                            readonly property var percentMetrics: (modelData.metrics || []).filter(function(m) {
+                                return m && m.kind === "percent" && m.remaining !== null && m.remaining !== undefined
+                            })
+                            readonly property var otherMetrics: (modelData.metrics || []).filter(function(m) {
+                                return m && !(m.kind === "percent" && m.remaining !== null && m.remaining !== undefined)
+                            })
+
+                            Layout.fillWidth: true
+                            Layout.preferredWidth: cardsGrid.columns === 2
+                                ? (cardsGrid.width - cardsGrid.columnSpacing) / 2
+                                : cardsGrid.width
+                            Layout.alignment: Qt.AlignTop
+                            implicitHeight: cardContent.implicitHeight + Kirigami.Units.largeSpacing * 2
+                            radius: 18
+                            color: root.cardColor
+
+                            ColumnLayout {
+                                id: cardContent
+                                anchors.fill: parent
+                                anchors.margins: Kirigami.Units.largeSpacing
+                                spacing: Kirigami.Units.mediumSpacing
+
+                                // Card Header
+                                RowLayout {
                                     Layout.fillWidth: true
-                                    text: providerCard.modelData.name
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                }
+                                    spacing: Kirigami.Units.mediumSpacing
 
-                                QQC2.Label {
-                                    visible: providerCard.modelData.badge.length > 0
-                                    text: providerCard.modelData.badge
-                                    color: root.secondaryText
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    elide: Text.ElideRight
-                                }
-                            }
+                                    Rectangle {
+                                        Layout.preferredWidth: 36
+                                        Layout.preferredHeight: 36
+                                        radius: 10
+                                        color: root.vivoBlueSoft
 
-                            QQC2.Label {
-                                visible: providerCard.modelData.subtitle.length > 0
-                                Layout.fillWidth: true
-                                text: providerCard.modelData.subtitle
-                                color: root.secondaryText
-                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                elide: Text.ElideRight
-                            }
+                                        Kirigami.Icon {
+                                            anchors.centerIn: parent
+                                            width: 20
+                                            height: 20
+                                            source: root.iconUrl(providerCard.modelData.id)
+                                            isMask: true
+                                            color: root.vivoBlue
+                                        }
+                                    }
 
-                            QQC2.Label {
-                                visible: !providerCard.modelData.ok && providerCard.modelData.error.length > 0
-                                Layout.fillWidth: true
-                                text: providerCard.modelData.error
-                                wrapMode: Text.WordWrap
-                                color: Kirigami.Theme.neutralTextColor
-                            }
-
-                            Repeater {
-                                model: providerCard.modelData.metrics
-
-                                delegate: ColumnLayout {
-                                    required property var modelData
-                                    readonly property bool showPercentDetails: modelData.kind === "percent"
-                                        && modelData.remaining !== undefined && modelData.remaining !== null
-                                        && modelData.used !== undefined && modelData.used !== null
-                                    Layout.fillWidth: true
-                                    spacing: 2
-
-                                    RowLayout {
+                                    ColumnLayout {
                                         Layout.fillWidth: true
+                                        spacing: 1
 
                                         QQC2.Label {
                                             Layout.fillWidth: true
-                                            text: modelData.label
-                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                        }
-
-                                        QQC2.Label {
-                                            text: modelData.value
-                                            font.bold: true
-                                            color: root.metricValueColor(modelData)
-                                        }
-                                    }
-
-                                    QQC2.Label {
-                                        visible: showPercentDetails
-                                        Layout.fillWidth: true
-                                        text: showPercentDetails
-                                            ? "剩余 " + Math.round(modelData.remaining) + "% · 已用 " + Math.round(modelData.used) + "%"
-                                            : ""
-                                        color: root.secondaryText
-                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                    }
-
-                                    QQC2.ProgressBar {
-                                        Layout.fillWidth: true
-                                        visible: modelData.progress !== null && modelData.progress !== undefined
-                                        from: 0
-                                        to: 1
-                                        value: modelData.progress === null || modelData.progress === undefined ? 0 : modelData.progress
-                                    }
-
-                                    RowLayout {
-                                        Layout.fillWidth: true
-                                        visible: Boolean((modelData.detail && modelData.detail.length > 0) || modelData.resetAt)
-
-                                        QQC2.Label {
-                                            Layout.fillWidth: true
-                                            text: modelData.detail || ""
-                                            color: root.secondaryText
-                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            text: providerCard.modelData.name
+                                            font.pointSize: Kirigami.Theme.defaultFont.pointSize + 1
+                                            font.weight: Font.DemiBold
                                             elide: Text.ElideRight
                                         }
 
                                         QQC2.Label {
-                                            visible: Boolean(modelData.resetAt)
-                                            text: modelData.resetAt ? "重置于 " + root.formatReset(modelData.resetAt) : ""
+                                            visible: providerCard.modelData.subtitle.length > 0
+                                            Layout.fillWidth: true
+                                            text: providerCard.modelData.subtitle
                                             color: root.secondaryText
                                             font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            elide: Text.ElideRight
+                                        }
+                                    }
+
+                                    Rectangle {
+                                        visible: providerCard.modelData.badge.length > 0
+                                        implicitWidth: badgeLabel.implicitWidth + 16
+                                        implicitHeight: badgeLabel.implicitHeight + 6
+                                        radius: height / 2
+                                        color: root.vivoBlueSoft
+
+                                        QQC2.Label {
+                                            id: badgeLabel
+                                            anchors.centerIn: parent
+                                            text: providerCard.modelData.badge
+                                            color: root.vivoBlue
+                                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            font.weight: Font.Medium
+                                        }
+                                    }
+                                }
+
+                                // Error Banner
+                                Rectangle {
+                                    visible: !providerCard.modelData.ok && providerCard.modelData.error.length > 0
+                                    Layout.fillWidth: true
+                                    implicitHeight: errLabel.implicitHeight + Kirigami.Units.mediumSpacing * 2
+                                    radius: 12
+                                    color: Qt.rgba(1, 0.54, 0, 0.12)
+
+                                    QQC2.Label {
+                                        id: errLabel
+                                        anchors.fill: parent
+                                        anchors.margins: Kirigami.Units.mediumSpacing
+                                        text: providerCard.modelData.error
+                                        wrapMode: Text.WordWrap
+                                        color: root.warnColor
+                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                    }
+                                }
+
+                                // Percentage Metrics with RingGauge
+                                Flow {
+                                    visible: providerCard.percentMetrics.length > 0
+                                    Layout.fillWidth: true
+                                    spacing: Kirigami.Units.largeSpacing
+
+                                    Repeater {
+                                        model: providerCard.percentMetrics
+
+                                        delegate: ColumnLayout {
+                                            required property var modelData
+                                            width: 120
+                                            spacing: 3
+
+                                            RingGauge {
+                                                Layout.alignment: Qt.AlignHCenter
+                                                value: (modelData.remaining || 0) / 100
+                                                color: root.statusColor(modelData.remaining)
+                                                centerText: modelData.value || "--"
+                                            }
+
+                                            QQC2.Label {
+                                                Layout.fillWidth: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: modelData.label || ""
+                                                font.weight: Font.DemiBold
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                maximumLineCount: 1
+                                                elide: Text.ElideRight
+                                            }
+
+                                            QQC2.Label {
+                                                visible: modelData.used !== null && modelData.used !== undefined
+                                                Layout.fillWidth: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                text: (modelData.used !== null && modelData.used !== undefined)
+                                                    ? "已用 " + Math.round(modelData.used) + "%"
+                                                    : ""
+                                                color: root.secondaryText
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            }
+
+                                            QQC2.Label {
+                                                visible: Boolean(modelData.resetAt)
+                                                Layout.fillWidth: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.WordWrap
+                                                text: modelData.resetAt ? root.formatReset(modelData.resetAt) : ""
+                                                color: root.secondaryText
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            }
+
+                                            QQC2.Label {
+                                                visible: Boolean(modelData.detail && modelData.detail.length > 0)
+                                                Layout.fillWidth: true
+                                                horizontalAlignment: Text.AlignHCenter
+                                                wrapMode: Text.WordWrap
+                                                text: modelData.detail || ""
+                                                color: root.secondaryText
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Other Metrics (currency / count)
+                                Flow {
+                                    visible: providerCard.otherMetrics.length > 0
+                                    Layout.fillWidth: true
+                                    spacing: Kirigami.Units.smallSpacing
+
+                                    Repeater {
+                                        model: providerCard.otherMetrics
+
+                                        delegate: Rectangle {
+                                            required property var modelData
+                                            implicitWidth: Math.max(140, otherCol.implicitWidth + Kirigami.Units.mediumSpacing * 2)
+                                            implicitHeight: otherCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
+                                            radius: 14
+                                            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
+
+                                            ColumnLayout {
+                                                id: otherCol
+                                                anchors.fill: parent
+                                                anchors.margins: Kirigami.Units.mediumSpacing
+                                                spacing: 3
+
+                                                QQC2.Label {
+                                                    text: modelData.label || ""
+                                                    color: root.secondaryText
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                }
+
+                                                QQC2.Label {
+                                                    text: modelData.value || "--"
+                                                    font.pointSize: Kirigami.Theme.defaultFont.pointSize + 6
+                                                    font.weight: Font.DemiBold
+                                                }
+
+                                                Rectangle {
+                                                    id: progTrack
+                                                    visible: modelData.progress !== null && modelData.progress !== undefined
+                                                    Layout.fillWidth: true
+                                                    Layout.preferredHeight: 6
+                                                    radius: 3
+                                                    color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.10)
+
+                                                    Rectangle {
+                                                        width: (modelData.progress !== null && modelData.progress !== undefined)
+                                                            ? progTrack.width * Math.max(0, Math.min(1, modelData.progress))
+                                                            : 0
+                                                        height: parent.height
+                                                        radius: 3
+                                                        color: root.vivoBlue
+                                                    }
+                                                }
+
+                                                QQC2.Label {
+                                                    visible: Boolean(modelData.detail && modelData.detail.length > 0)
+                                                    text: modelData.detail || ""
+                                                    color: root.secondaryText
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                // Details list with vivoBlue dot
+                                ColumnLayout {
+                                    visible: (providerCard.modelData.details || []).length > 0
+                                    Layout.fillWidth: true
+                                    spacing: 4
+
+                                    Repeater {
+                                        model: providerCard.modelData.details
+
+                                        delegate: RowLayout {
+                                            required property string modelData
+                                            Layout.fillWidth: true
+                                            spacing: Kirigami.Units.smallSpacing
+
+                                            Rectangle {
+                                                Layout.preferredWidth: 6
+                                                Layout.preferredHeight: 6
+                                                radius: 3
+                                                color: root.vivoBlue
+                                                Layout.alignment: Qt.AlignVCenter
+                                            }
+
+                                            QQC2.Label {
+                                                Layout.fillWidth: true
+                                                text: modelData
+                                                wrapMode: Text.WordWrap
+                                                color: root.secondaryText
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            }
                                         }
                                     }
                                 }
                             }
-
-                            Repeater {
-                                model: providerCard.modelData.details
-
-                                delegate: QQC2.Label {
-                                    required property string modelData
-                                    Layout.fillWidth: true
-                                    text: modelData
-                                    wrapMode: Text.WordWrap
-                                    color: root.secondaryText
-                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                }
-                            }
                         }
                     }
-                }
 
-                QQC2.Label {
-                    Layout.fillWidth: true
-                    Layout.columnSpan: cardsGrid.columns
-                    visible: root.activeProviders.length === 0
-                    text: "尚未选择数据来源。打开设置以选择要显示的服务。"
-                    wrapMode: Text.WordWrap
-                    horizontalAlignment: Text.AlignHCenter
-                    color: root.secondaryText
+                    // Empty state
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        Layout.columnSpan: cardsGrid.columns
+                        Layout.topMargin: Kirigami.Units.largeSpacing * 3
+                        visible: root.activeProviders.length === 0
+                        spacing: Kirigami.Units.mediumSpacing
+
+                        Kirigami.Icon {
+                            Layout.alignment: Qt.AlignHCenter
+                            Layout.preferredWidth: 48
+                            Layout.preferredHeight: 48
+                            source: "view-statistics"
+                            opacity: 0.4
+                        }
+
+                        QQC2.Label {
+                            Layout.fillWidth: true
+                            text: "尚未选择数据来源。打开设置以选择要显示的服务。"
+                            wrapMode: Text.WordWrap
+                            horizontalAlignment: Text.AlignHCenter
+                            color: root.secondaryText
+                        }
+                    }
                 }
             }
         }
