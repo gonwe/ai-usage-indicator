@@ -1,0 +1,20 @@
+{
+  "KPackageStructure": "Plasma/Applet",
+  "KPlugin": {
+    "Authors": [
+      {
+        "Email": "gonwe@qq.com",
+        "Name": "gonwe"
+      }
+    ],
+    "Category": "System Information",
+    "Description": "Shows AI usage limits and balances from Codex, Claude Code, Gemini CLI, Copilot, Z.ai, OpenCode Go, DeepSeek, Kimi and OpenRouter",
+    "Icon": "view-statistics",
+    "Id": "io.github.gonwe.aiusageindicator",
+    "License": "GPL-3.0-or-later",
+    "Name": "AI Usage Indicator",
+    "Version": "1.0.0",
+    "Website": "https://github.com/gonwe/ai-usage-indicator"
+  },
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
