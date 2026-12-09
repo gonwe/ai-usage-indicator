@@ -26,7 +26,7 @@ PlasmoidItem {
         return Boolean(Plasmoid.configuration[item.configKey])
     })
     readonly property var activeProviderIds: activeDefinitions.map(function(item) { return item.id })
-    readonly property string currentCommand: fetchCommand + " --providers=" + activeProviderIds.join(",")
+    readonly property string currentCommand: fetchCommand + " --providers=" + activeProviderIds.join(",") + " --applet-id=" + Plasmoid.id
     readonly property var providerResults: quotaData.providers || []
     readonly property var activeProviders: activeDefinitions.map(function(definition) {
         const result = root.providerResults.find(function(item) { return item.id === definition.id })
@@ -183,6 +183,24 @@ PlasmoidItem {
         onTriggered: {
             if (root.activeProviderIds.length > 0)
                 root.refreshNow()
+        }
+    }
+
+    Timer {
+        id: configRefreshTimer
+        interval: 400
+        running: false
+        repeat: false
+        onTriggered: {
+            if (root.activeProviderIds.length > 0)
+                root.refreshNow()
+        }
+    }
+
+    Connections {
+        target: Plasmoid.configuration
+        function onValueChanged() {
+            configRefreshTimer.restart()
         }
     }
 

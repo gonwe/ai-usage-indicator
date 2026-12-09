@@ -78,7 +78,17 @@ Restart GNOME Shell before enabling the extension (on X11 press `Alt+F2`, then `
 
 ## Configuration
 
-For the KDE Plasma widget, create `~/.config/ai-usage-indicator/env` (never commit this file). Existing `~/.config/quota-glance/env` files are also loaded first for compatibility, with `~/.config/ai-usage-indicator/env` taking precedence.
+You can configure credentials directly in the widget UI under **Settings → Credentials** (leave any field blank to fall back to defaults), or via environment files.
+
+Precedence (highest to lowest):
+
+1. Non-empty values entered in **Settings → Credentials** (stored in Plasma's local `0600` config file and read directly by `fetch.py`, never passed via CLI arguments)
+2. `~/.config/ai-usage-indicator/env`
+3. `~/.config/quota-glance/env`
+4. System environment variables (`~/.config/environment.d/*.conf`, `/etc/environment`, process env)
+5. Default CLI credential files (`~/.codex/auth.json`, `~/.claude/.credentials.json`, `~/.gemini/oauth_creds.json`, `gh` CLI)
+
+If you prefer environment files, create `~/.config/ai-usage-indicator/env` (never commit this file):
 
 | Variable | Provider | Required | Description |
 | --- | --- | --- | --- |
@@ -215,7 +225,17 @@ gnome-extensions enable ai-usage@gonwex-gmail.com
 
 ### 配置说明
 
-Plasma 插件请在 `~/.config/ai-usage-indicator/env` 中写入所需变量（切勿提交任何密钥文件）。为兼容旧配置，程序会先读取 `~/.config/quota-glance/env`，再由 `~/.config/ai-usage-indicator/env` 覆盖。
+你可以直接在插件的 **设置 → 凭据设置** 中填写各项 API Key、Token、Cookie 或凭据文件路径；**留空时将自动回退**到环境变量或各 CLI 的默认登录凭据。
+
+凭据优先级（从高到低）：
+
+1. **设置 → 凭据设置** 中填写的非空值（由 Plasma 保存在本地 `0600` 权限的配置文件中，由 `fetch.py` 直接读取，绝不通过命令行参数传递）
+2. `~/.config/ai-usage-indicator/env`
+3. `~/.config/quota-glance/env`
+4. 系统环境变量（`~/.config/environment.d/*.conf`、`/etc/environment`、进程环境）
+5. 各 CLI 默认凭据文件（`~/.codex/auth.json`、`~/.claude/.credentials.json`、`~/.gemini/oauth_creds.json`、`gh` CLI）
+
+若偏好使用环境变量文件，可在 `~/.config/ai-usage-indicator/env` 中写入所需变量（切勿提交任何密钥文件）：
 
 | 变量名 | 所属来源 | 是否必需 | 说明 |
 | --- | --- | --- | --- |

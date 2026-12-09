@@ -47,7 +47,24 @@ ALLOWED_ENV = {
     "OPENROUTER_API_KEY",
     "GEMINI_OAUTH_CLIENT_ID",
     "GEMINI_OAUTH_CLIENT_SECRET",
+    "CODEX_AUTH_PATH",
+    "GEMINI_OAUTH_CREDS_PATH",
 }
+KCONFIG_KEY_MAP = {
+    "codexAuthPath": "CODEX_AUTH_PATH",
+    "claudeOAuthToken": "CLAUDE_CODE_OAUTH_TOKEN",
+    "geminiCredsPath": "GEMINI_OAUTH_CREDS_PATH",
+    "geminiClientId": "GEMINI_OAUTH_CLIENT_ID",
+    "geminiClientSecret": "GEMINI_OAUTH_CLIENT_SECRET",
+    "zaiApiKey": "Z_AI_API_KEY",
+    "opencodeWorkspaceId": "OPENCODE_GO_WORKSPACE_ID",
+    "opencodeAuthCookie": "OPENCODE_GO_AUTH_COOKIE",
+    "deepseekApiKey": "DEEPSEEK_API_KEY",
+    "moonshotApiKey": "MOONSHOT_API_KEY",
+    "moonshotApiBase": "MOONSHOT_API_BASE",
+    "openrouterApiKey": "OPENROUTER_API_KEY",
+}
+PLUGIN_ID = "io.github.gonwe.aiusageindicator"
 ASSIGNMENT = re.compile(r"^(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)$")
 
 
@@ -84,6 +101,60 @@ def load_environment() -> dict:
             env[upper] = value
             env[lower] = value
     return env
+
+
+def parse_kconfig_sections(path: Path) -> dict:
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except (OSError, UnicodeError):
+        return {}
+    sections = {}
+    current = ""
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or line.startswith("#") or line.startswith(";"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            current = line
+            sections.setdefault(current, {})
+            continue
+        if "=" in line and current:
+            key, value = line.split("=", 1)
+            sections[current][key.strip()] = value.strip()
+    return sections
+
+
+def load_kconfig_credentials(applet_id=None, paths=None) -> dict:
+    if paths is None:
+        paths = [
+            HOME / ".config/plasma-org.kde.plasma.desktop-appletsrc",
+            HOME / ".config/plasmawindowedrc",
+        ]
+    target_suffix = f"[Applets][{applet_id}]" if applet_id else None
+    fallback_creds = None
+    for path in paths:
+        sections = parse_kconfig_sections(path)
+        if not sections:
+            continue
+        prefixes = [sec for sec, entries in sections.items() if entries.get("plugin") == PLUGIN_ID]
+        if not prefixes:
+            continue
+        ordered = []
+        if target_suffix:
+            ordered.extend([p for p in prefixes if p.endswith(target_suffix)])
+        ordered.extend([p for p in prefixes if p not in ordered])
+        for prefix in ordered:
+            general = sections.get(f"{prefix}[Configuration][General]", {})
+            creds = {}
+            for kconfig_key, env_key in KCONFIG_KEY_MAP.items():
+                val = general.get(kconfig_key, "").strip()
+                if val:
+                    creds[env_key] = val
+            if target_suffix and prefix.endswith(target_suffix):
+                return creds
+            if fallback_creds is None:
+                fallback_creds = creds
+    return fallback_creds or {}
 
 
 def record(value) -> dict:
@@ -250,8 +321,9 @@ def codex_window(value, fallback_label, short_label):
     return metric(fallback_label, f"{remaining:.0f}%", remaining, "", reset_at, used=used, kind="percent", short=short_label), duration
 
 
-def fetch_codex_reset_credits_http():
-    auth_path = HOME / ".codex" / "auth.json"
+def fetch_codex_reset_credits_http(env=None):
+    custom_path = (env or {}).get("CODEX_AUTH_PATH", "").strip()
+    auth_path = Path(custom_path).expanduser() if custom_path else (HOME / ".codex" / "auth.json")
     if not auth_path.is_file():
         return None
     try:
@@ -361,7 +433,7 @@ def collect_codex(env):
         reset_credits_obj = rate_result.get("rateLimitResetCredits")
         reset_detail = parse_codex_reset_credits(reset_credits_obj)
         if not reset_detail:
-            reset_detail = parse_codex_reset_credits(fetch_codex_reset_credits_http())
+            reset_detail = parse_codex_reset_credits(fetch_codex_reset_credits_http(env))
         if reset_detail:
             details.append(reset_detail)
 
@@ -466,7 +538,8 @@ def collect_claude(env):
 
 
 def collect_gemini(env):
-    cred_path = HOME / ".gemini" / "oauth_creds.json"
+    custom_path = env.get("GEMINI_OAUTH_CREDS_PATH", "").strip()
+    cred_path = Path(custom_path).expanduser() if custom_path else (HOME / ".gemini" / "oauth_creds.json")
     if not cred_path.is_file():
         return provider_result("gemini", error="未找到 Gemini CLI 凭据，请运行 gemini 登录")
     try:
@@ -941,6 +1014,9 @@ COLLECTORS = {
 
 def main():
     env = load_environment()
+    applet_id = next((arg.split("=", 1)[1].strip() for arg in sys.argv[1:] if arg.startswith("--applet-id=")), "")
+    kconfig_creds = load_kconfig_credentials(applet_id or None)
+    env.update(kconfig_creds)
     for key in ALLOWED_ENV:
         if key in env:
             os.environ[key] = env[key]
