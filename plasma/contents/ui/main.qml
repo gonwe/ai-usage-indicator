@@ -38,9 +38,9 @@ PlasmoidItem {
             subtitle: result ? result.subtitle : "",
             badge: result ? result.badge : "",
             panelValue: result ? result.panelValue : "",
-            panelValues: (result && Array.isArray(result.panelValues)) ? result.panelValues : [],
-            metrics: (result && Array.isArray(result.metrics)) ? result.metrics : [],
-            details: (result && Array.isArray(result.details)) ? result.details : [],
+            panelValues: (result && result.panelValues && result.panelValues.length > 0) ? result.panelValues : [],
+            metrics: (result && result.metrics && result.metrics.length > 0) ? result.metrics : [],
+            details: (result && result.details && result.details.length > 0) ? result.details : [],
             description: result ? result.description : ""
         }
     })
@@ -71,25 +71,39 @@ PlasmoidItem {
         return timestamp ? Qt.formatTime(new Date(timestamp), "HH:mm") : ""
     }
 
-    function formatReset(timestamp) {
+    function formatResetDate(timestamp) {
         if (!timestamp)
             return ""
         const date = new Date(timestamp)
         const diffMs = timestamp - root.nowMs
-        const dateStr = (diffMs >= 0 && diffMs < 86400000)
+        return (diffMs >= 0 && diffMs < 86400000)
             ? Qt.formatTime(date, "HH:mm")
             : Qt.formatDateTime(date, "MM-dd HH:mm")
+    }
+
+    function formatResetCountdown(timestamp) {
+        if (!timestamp)
+            return ""
+        const diffMs = timestamp - root.nowMs
         if (diffMs <= 0)
-            return dateStr
+            return ""
         const totalMins = Math.floor(diffMs / 60000)
         const days = Math.floor(totalMins / 1440)
         const hours = Math.floor((totalMins % 1440) / 60)
         const mins = totalMins % 60
         if (days > 0)
-            return dateStr + "（" + days + "天" + hours + "小时后）"
+            return days + "天" + hours + "小时后"
         if (hours > 0)
-            return dateStr + "（" + hours + "小时" + mins + "分后）"
-        return dateStr + "（" + Math.max(1, mins) + "分后）"
+            return hours + "小时" + mins + "分后"
+        return Math.max(1, mins) + "分后"
+    }
+
+    function formatReset(timestamp) {
+        const d = formatResetDate(timestamp)
+        if (!d)
+            return ""
+        const c = formatResetCountdown(timestamp)
+        return c ? (d + "（" + c + "）") : d
     }
 
     function statusColor(remaining) {
@@ -102,6 +116,12 @@ PlasmoidItem {
         return root.vivoBlue
     }
 
+    function panelItemColor(remaining) {
+        if (remaining !== undefined && remaining !== null && remaining < 20)
+            return Kirigami.Theme.negativeTextColor
+        return Kirigami.Theme.textColor
+    }
+
     function metricValueColor(metricItem) {
         if (metricItem && metricItem.remaining !== undefined && metricItem.remaining !== null)
             return root.statusColor(metricItem.remaining)
@@ -109,7 +129,7 @@ PlasmoidItem {
     }
 
     function providerMinRemaining(provider) {
-        if (!provider || !provider.ok || !Array.isArray(provider.metrics))
+        if (!provider || !provider.ok || !provider.metrics || provider.metrics.length === 0)
             return null
         let minVal = null
         for (let i = 0; i < provider.metrics.length; i++) {
@@ -122,13 +142,96 @@ PlasmoidItem {
         return minVal
     }
 
+    function lowestMetricIn(list) {
+        let best = null
+        for (let i = 0; i < list.length; i++) {
+            const m = list[i]
+            if (m && m.remaining !== undefined && m.remaining !== null) {
+                if (!best || m.remaining < best.remaining)
+                    best = m
+            }
+        }
+        return best
+    }
+
+    function panelItemsForProvider(provider) {
+        if (!provider || !provider.ok || !provider.metrics || provider.metrics.length === 0)
+            return [{ tag: "", value: "--", remaining: null }]
+
+        let mode = Plasmoid.configuration.panelDisplayMode || "dual"
+        if (mode === "all")
+            mode = "dual"
+        const agyGroup = Plasmoid.configuration.antigravityPanelGroup || "gemini"
+        const metrics = provider.metrics
+
+        if (provider.id === "antigravity") {
+            if (agyGroup === "both") {
+                const gList = metrics.filter(function(m) { return m.group === "gemini" })
+                const cList = metrics.filter(function(m) { return m.group === "claude" })
+                const out = []
+                const gLow = lowestMetricIn(gList)
+                const cLow = lowestMetricIn(cList)
+                if (gLow)
+                    out.push({ tag: "G", value: gLow.value, remaining: gLow.remaining })
+                if (cLow)
+                    out.push({ tag: "C", value: cLow.value, remaining: cLow.remaining })
+                if (out.length > 0)
+                    return out
+            } else {
+                const filtered = metrics.filter(function(m) { return m.group === agyGroup })
+                const pool = filtered.length > 0 ? filtered : metrics
+                if (mode === "5h") {
+                    const m5 = pool.find(function(m) { return m.window === "5h" })
+                    if (m5) return [{ tag: "5h", value: m5.value, remaining: m5.remaining }]
+                } else if (mode === "7d") {
+                    const m7 = pool.find(function(m) { return m.window === "7d" })
+                    if (m7) return [{ tag: "7d", value: m7.value, remaining: m7.remaining }]
+                } else if (mode === "primary") {
+                    const low = lowestMetricIn(pool) || pool[0]
+                    return [{ tag: "", value: low.value, remaining: low.remaining }]
+                } else {
+                    const items = []
+                    const m5 = pool.find(function(m) { return m.window === "5h" })
+                    const m7 = pool.find(function(m) { return m.window === "7d" })
+                    if (m5) items.push({ tag: "5h", value: m5.value, remaining: m5.remaining })
+                    if (m7) items.push({ tag: "7d", value: m7.value, remaining: m7.remaining })
+                    if (items.length > 0) return items
+                }
+            }
+        }
+
+        const percentMetrics = metrics.filter(function(m) {
+            return m && m.kind === "percent" && m.remaining !== undefined && m.remaining !== null
+        })
+
+        if (percentMetrics.length > 1) {
+            const w5 = percentMetrics.find(function(m) { return m.window === "5h" })
+            const w7 = percentMetrics.find(function(m) { return m.window === "7d" })
+            if (mode === "5h" && w5)
+                return [{ tag: "5h", value: w5.value, remaining: w5.remaining }]
+            if (mode === "7d" && w7)
+                return [{ tag: "7d", value: w7.value, remaining: w7.remaining }]
+            if (mode === "dual" && (w5 || w7)) {
+                const dualItems = []
+                if (w5) dualItems.push({ tag: "5h", value: w5.value, remaining: w5.remaining })
+                if (w7) dualItems.push({ tag: "7d", value: w7.value, remaining: w7.remaining })
+                if (dualItems.length > 0)
+                    return dualItems
+            }
+        }
+
+        const fallback = metrics[0]
+        const fallbackVal = provider.panelValue || (fallback ? fallback.value : "--")
+        return [{ tag: "", value: fallbackVal, remaining: fallback ? fallback.remaining : null }]
+    }
+
     function formatTooltipText() {
         if (activeProviders.length === 0)
             return "请在设置中选择数据来源"
         return activeProviders.map(function(provider) {
             if (!provider.ok)
                 return provider.name + ": " + (provider.error || "--")
-            if (provider.metrics.length === 0)
+            if (!provider.metrics || provider.metrics.length === 0)
                 return provider.name + ": --"
             const parts = provider.metrics.map(function(m) {
                 return m.label + " " + m.value
@@ -140,7 +243,7 @@ PlasmoidItem {
     function acceptOutput(output) {
         try {
             const parsed = JSON.parse(output)
-            if (parsed && Array.isArray(parsed.providers)) {
+            if (parsed && parsed.providers && parsed.providers.length >= 0) {
                 quotaData = parsed
                 nowMs = Date.now()
             }
@@ -228,44 +331,107 @@ PlasmoidItem {
         RowLayout {
             id: compactRow
             anchors.centerIn: parent
-            spacing: Kirigami.Units.smallSpacing * 1.5
+            spacing: Kirigami.Units.mediumSpacing
 
             Repeater {
                 model: root.activeProviders
 
                 delegate: RowLayout {
                     required property var modelData
+                    readonly property var items: root.panelItemsForProvider(modelData)
+                    readonly property string layoutStyle: Plasmoid.configuration.panelLayoutStyle || "stacked"
                     readonly property var minRem: root.providerMinRemaining(modelData)
-                    spacing: Kirigami.Units.smallSpacing / 2
+                    spacing: Kirigami.Units.smallSpacing
 
                     Kirigami.Icon {
                         visible: Plasmoid.configuration.showPanelIcons !== false
                         Layout.preferredWidth: Kirigami.Units.iconSizes.small
                         Layout.preferredHeight: Kirigami.Units.iconSizes.small
+                        Layout.alignment: Qt.AlignVCenter
                         source: root.iconUrl(modelData.id)
                         isMask: true
                         color: Kirigami.Theme.textColor
                     }
 
+                    // Style 1: Stacked (two compact rows for 5h / 7d)
+                    ColumnLayout {
+                        visible: layoutStyle === "stacked" && items.length > 1
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: -2
+
+                        Repeater {
+                            model: items
+
+                            delegate: RowLayout {
+                                required property var modelData
+                                spacing: 3
+
+                                QQC2.Label {
+                                    visible: modelData.tag.length > 0
+                                    text: modelData.tag
+                                    font.pointSize: 7
+                                    color: root.secondaryText
+                                }
+
+                                QQC2.Label {
+                                    text: modelData.value
+                                    font.pointSize: 8
+                                    font.weight: Font.DemiBold
+                                    color: root.panelItemColor(modelData.remaining)
+                                }
+                            }
+                        }
+                    }
+
+                    // Style 2: Inline (5h 100% · 7d 46%) or single-item fallback
+                    RowLayout {
+                        visible: (layoutStyle === "inline" && items.length > 1) || items.length === 1
+                        Layout.alignment: Qt.AlignVCenter
+                        spacing: 4
+
+                        Repeater {
+                            model: items
+
+                            delegate: RowLayout {
+                                required property var modelData
+                                required property int index
+                                spacing: 2
+
+                                QQC2.Label {
+                                    visible: index > 0
+                                    text: "·"
+                                    font.pointSize: 9
+                                    color: root.secondaryText
+                                }
+
+                                QQC2.Label {
+                                    visible: modelData.tag.length > 0
+                                    text: modelData.tag
+                                    font.pointSize: 8
+                                    color: root.secondaryText
+                                }
+
+                                QQC2.Label {
+                                    text: modelData.value
+                                    font.pointSize: 9
+                                    font.weight: Font.Medium
+                                    color: root.panelItemColor(modelData.remaining)
+                                }
+                            }
+                        }
+                    }
+
+                    // Style 3: Compact slash (100%/46%)
                     QQC2.Label {
-                        text: compactRoot.compactValue(modelData)
+                        visible: layoutStyle === "compact" && items.length > 1
+                        Layout.alignment: Qt.AlignVCenter
+                        text: items.map(function(i) { return i.value }).join("/")
                         font.pointSize: 9
                         font.weight: Font.Medium
-                        color: (minRem !== null && minRem < 20)
-                            ? Kirigami.Theme.negativeTextColor
-                            : Kirigami.Theme.textColor
+                        color: root.panelItemColor(minRem)
                     }
                 }
             }
-        }
-
-        function compactValue(provider) {
-            if (!provider.ok)
-                return "--"
-            const mode = Plasmoid.configuration.panelDisplayMode || "all"
-            if (mode === "all" && Array.isArray(provider.panelValues) && provider.panelValues.length > 0)
-                return provider.panelValues.join("/")
-            return provider.panelValue || (provider.metrics.length > 0 ? provider.metrics[0].value : "--")
         }
 
         MouseArea {
@@ -278,8 +444,12 @@ PlasmoidItem {
 
     fullRepresentation: Item {
         id: popupRoot
-        implicitWidth: 720
-        implicitHeight: 580
+        implicitWidth: 680
+        implicitHeight: 560
+        Layout.minimumWidth: 560
+        Layout.preferredWidth: 680
+        Layout.minimumHeight: 440
+        Layout.preferredHeight: 560
 
         ColumnLayout {
             anchors.fill: parent
@@ -289,28 +459,28 @@ PlasmoidItem {
             // Vivo OriginOS-style Hero Banner
             Rectangle {
                 Layout.fillWidth: true
-                Layout.preferredHeight: 96
-                radius: 20
+                Layout.preferredHeight: 84
+                radius: 18
                 gradient: Gradient {
                     orientation: Gradient.Horizontal
-                    GradientStop { position: 0.0; color: "#5B7BFF" }
-                    GradientStop { position: 1.0; color: "#3D5AFE" }
+                    GradientStop { position: 0.0; color: "#4E6EF2" }
+                    GradientStop { position: 1.0; color: "#3451E8" }
                 }
 
                 RowLayout {
                     anchors.fill: parent
                     anchors.leftMargin: Kirigami.Units.largeSpacing * 1.25
                     anchors.rightMargin: Kirigami.Units.largeSpacing * 1.25
-                    spacing: Kirigami.Units.largeSpacing
+                    spacing: Kirigami.Units.mediumSpacing
 
                     ColumnLayout {
                         Layout.fillWidth: true
-                        spacing: 4
+                        spacing: 3
 
                         QQC2.Label {
                             text: "AI 用量"
                             color: "white"
-                            font.pointSize: Kirigami.Theme.defaultFont.pointSize + 6
+                            font.pointSize: Kirigami.Theme.defaultFont.pointSize + 5
                             font.weight: Font.DemiBold
                         }
 
@@ -324,27 +494,34 @@ PlasmoidItem {
                         }
                     }
 
-                    ColumnLayout {
+                    // Frosted summary pill
+                    Rectangle {
                         visible: root.overallMinRemaining !== null
-                        spacing: 0
-                        Layout.alignment: Qt.AlignVCenter
+                        implicitWidth: summaryRow.implicitWidth + 20
+                        implicitHeight: 48
+                        radius: 14
+                        color: Qt.rgba(1, 1, 1, 0.16)
 
-                        QQC2.Label {
-                            Layout.alignment: Qt.AlignRight
-                            text: root.overallMinRemaining !== null
-                                ? Math.round(root.overallMinRemaining) + "%"
-                                : ""
-                            color: "white"
-                            font.pointSize: Kirigami.Theme.defaultFont.pointSize + 12
-                            font.weight: Font.Bold
-                        }
+                        RowLayout {
+                            id: summaryRow
+                            anchors.centerIn: parent
+                            spacing: 8
 
-                        QQC2.Label {
-                            Layout.alignment: Qt.AlignRight
-                            text: "最低剩余"
-                            color: "white"
-                            opacity: 0.85
-                            font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            QQC2.Label {
+                                text: root.overallMinRemaining !== null
+                                    ? Math.round(root.overallMinRemaining) + "%"
+                                    : ""
+                                color: "white"
+                                font.pointSize: Kirigami.Theme.defaultFont.pointSize + 8
+                                font.weight: Font.Bold
+                            }
+
+                            QQC2.Label {
+                                text: "最低\n剩余"
+                                color: "white"
+                                opacity: 0.88
+                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                            }
                         }
                     }
 
@@ -353,9 +530,9 @@ PlasmoidItem {
                         Layout.alignment: Qt.AlignVCenter
 
                         Rectangle {
-                            width: 32
-                            height: 32
-                            radius: 16
+                            width: 34
+                            height: 34
+                            radius: 17
                             color: refreshMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.18)
 
                             Kirigami.Icon {
@@ -380,9 +557,9 @@ PlasmoidItem {
                         }
 
                         Rectangle {
-                            width: 32
-                            height: 32
-                            radius: 16
+                            width: 34
+                            height: 34
+                            radius: 17
                             color: settingsMouse.containsMouse ? Qt.rgba(1, 1, 1, 0.30) : Qt.rgba(1, 1, 1, 0.18)
 
                             Kirigami.Icon {
@@ -419,7 +596,8 @@ PlasmoidItem {
                 GridLayout {
                     id: cardsGrid
                     width: cardsScroll.availableWidth
-                    columns: width >= 600 ? 2 : 1
+                    readonly property string colsPref: Plasmoid.configuration.popupColumns || "auto"
+                    columns: colsPref === "1" ? 1 : (colsPref === "2" ? 2 : (width >= 560 ? 2 : 1))
                     columnSpacing: Kirigami.Units.mediumSpacing
                     rowSpacing: Kirigami.Units.mediumSpacing
 
@@ -531,128 +709,204 @@ PlasmoidItem {
                                     }
                                 }
 
-                                // Percentage Metrics with RingGauge
-                                Flow {
+                                // Percentage Metrics in 2-column sub-card GridLayout
+                                GridLayout {
                                     visible: providerCard.percentMetrics.length > 0
                                     Layout.fillWidth: true
-                                    spacing: Kirigami.Units.largeSpacing
+                                    columns: 2
+                                    columnSpacing: 8
+                                    rowSpacing: 8
 
                                     Repeater {
                                         model: providerCard.percentMetrics
 
-                                        delegate: ColumnLayout {
+                                        delegate: Rectangle {
                                             required property var modelData
-                                            width: 120
-                                            spacing: 3
+                                            Layout.fillWidth: true
+                                            implicitHeight: ringSubCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
+                                            radius: 14
+                                            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.035)
 
-                                            RingGauge {
-                                                Layout.alignment: Qt.AlignHCenter
-                                                value: (modelData.remaining || 0) / 100
-                                                color: root.statusColor(modelData.remaining)
-                                                centerText: modelData.value || "--"
-                                            }
+                                            ColumnLayout {
+                                                id: ringSubCol
+                                                anchors.fill: parent
+                                                anchors.margins: Kirigami.Units.mediumSpacing
+                                                spacing: 3
 
-                                            QQC2.Label {
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignHCenter
-                                                text: modelData.label || ""
-                                                font.weight: Font.DemiBold
-                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                maximumLineCount: 1
-                                                elide: Text.ElideRight
-                                            }
+                                                RingGauge {
+                                                    Layout.alignment: Qt.AlignHCenter
+                                                    implicitWidth: 64
+                                                    implicitHeight: 64
+                                                    lineWidth: 6
+                                                    value: (modelData.remaining || 0) / 100
+                                                    color: root.statusColor(modelData.remaining)
+                                                    centerText: modelData.value || "--"
+                                                }
 
-                                            QQC2.Label {
-                                                visible: modelData.used !== null && modelData.used !== undefined
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignHCenter
-                                                text: (modelData.used !== null && modelData.used !== undefined)
-                                                    ? "已用 " + Math.round(modelData.used) + "%"
-                                                    : ""
-                                                color: root.secondaryText
-                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                            }
+                                                QQC2.Label {
+                                                    Layout.fillWidth: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    text: modelData.label || ""
+                                                    font.weight: Font.DemiBold
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                    maximumLineCount: 1
+                                                    elide: Text.ElideRight
+                                                }
 
-                                            QQC2.Label {
-                                                visible: Boolean(modelData.resetAt)
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignHCenter
-                                                wrapMode: Text.WordWrap
-                                                text: modelData.resetAt ? root.formatReset(modelData.resetAt) : ""
-                                                color: root.secondaryText
-                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                            }
+                                                QQC2.Label {
+                                                    visible: modelData.used !== null && modelData.used !== undefined
+                                                    Layout.fillWidth: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    text: (modelData.used !== null && modelData.used !== undefined)
+                                                        ? "已用 " + Math.round(modelData.used) + "%"
+                                                        : ""
+                                                    color: root.secondaryText
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                }
 
-                                            QQC2.Label {
-                                                visible: Boolean(modelData.detail && modelData.detail.length > 0)
-                                                Layout.fillWidth: true
-                                                horizontalAlignment: Text.AlignHCenter
-                                                wrapMode: Text.WordWrap
-                                                text: modelData.detail || ""
-                                                color: root.secondaryText
-                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                QQC2.Label {
+                                                    visible: Boolean(modelData.resetAt)
+                                                    Layout.fillWidth: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    text: modelData.resetAt ? root.formatResetDate(modelData.resetAt) : ""
+                                                    color: root.secondaryText
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                }
+
+                                                QQC2.Label {
+                                                    visible: Boolean(modelData.resetAt && root.formatResetCountdown(modelData.resetAt).length > 0)
+                                                    Layout.fillWidth: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    text: modelData.resetAt ? root.formatResetCountdown(modelData.resetAt) : ""
+                                                    color: root.secondaryText
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                }
+
+                                                QQC2.Label {
+                                                    visible: Boolean(modelData.detail && modelData.detail.length > 0)
+                                                    Layout.fillWidth: true
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    wrapMode: Text.WordWrap
+                                                    text: modelData.detail || ""
+                                                    color: root.secondaryText
+                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                }
                                             }
                                         }
                                     }
                                 }
 
-                                // Other Metrics (currency / count)
-                                Flow {
+                                // Other Metrics: Primary full-width card + Secondary 2-col grid
+                                ColumnLayout {
                                     visible: providerCard.otherMetrics.length > 0
                                     Layout.fillWidth: true
-                                    spacing: Kirigami.Units.smallSpacing
+                                    spacing: 8
 
-                                    Repeater {
-                                        model: providerCard.otherMetrics
+                                    // Primary balance/credit card
+                                    Rectangle {
+                                        readonly property var primaryItem: providerCard.otherMetrics.length > 0 ? providerCard.otherMetrics[0] : null
+                                        visible: primaryItem !== null
+                                        Layout.fillWidth: true
+                                        implicitHeight: primaryCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
+                                        radius: 14
+                                        color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
 
-                                        delegate: Rectangle {
-                                            required property var modelData
-                                            implicitWidth: Math.max(140, otherCol.implicitWidth + Kirigami.Units.mediumSpacing * 2)
-                                            implicitHeight: otherCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
-                                            radius: 14
-                                            color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.04)
+                                        ColumnLayout {
+                                            id: primaryCol
+                                            anchors.fill: parent
+                                            anchors.margins: Kirigami.Units.mediumSpacing
+                                            spacing: 4
 
-                                            ColumnLayout {
-                                                id: otherCol
-                                                anchors.fill: parent
-                                                anchors.margins: Kirigami.Units.mediumSpacing
-                                                spacing: 3
+                                            QQC2.Label {
+                                                text: primaryCol.parent.primaryItem ? (primaryCol.parent.primaryItem.label || "") : ""
+                                                color: root.secondaryText
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            }
 
-                                                QQC2.Label {
-                                                    text: modelData.label || ""
-                                                    color: root.secondaryText
-                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
-                                                }
+                                            QQC2.Label {
+                                                text: primaryCol.parent.primaryItem ? (primaryCol.parent.primaryItem.value || "--") : "--"
+                                                font.pointSize: Kirigami.Theme.defaultFont.pointSize + 7
+                                                font.weight: Font.Bold
+                                            }
 
-                                                QQC2.Label {
-                                                    text: modelData.value || "--"
-                                                    font.pointSize: Kirigami.Theme.defaultFont.pointSize + 6
-                                                    font.weight: Font.DemiBold
-                                                }
+                                            Rectangle {
+                                                id: primaryProgTrack
+                                                readonly property var progVal: primaryCol.parent.primaryItem ? primaryCol.parent.primaryItem.progress : null
+                                                visible: progVal !== null && progVal !== undefined
+                                                Layout.fillWidth: true
+                                                Layout.preferredHeight: 6
+                                                radius: 3
+                                                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.10)
 
                                                 Rectangle {
-                                                    id: progTrack
-                                                    visible: modelData.progress !== null && modelData.progress !== undefined
-                                                    Layout.fillWidth: true
-                                                    Layout.preferredHeight: 6
+                                                    width: (primaryProgTrack.progVal !== null && primaryProgTrack.progVal !== undefined)
+                                                        ? primaryProgTrack.width * Math.max(0, Math.min(1, primaryProgTrack.progVal))
+                                                        : 0
+                                                    height: parent.height
                                                     radius: 3
-                                                    color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.10)
-
-                                                    Rectangle {
-                                                        width: (modelData.progress !== null && modelData.progress !== undefined)
-                                                            ? progTrack.width * Math.max(0, Math.min(1, modelData.progress))
-                                                            : 0
-                                                        height: parent.height
-                                                        radius: 3
-                                                        color: root.vivoBlue
-                                                    }
+                                                    color: root.vivoBlue
                                                 }
+                                            }
 
-                                                QQC2.Label {
-                                                    visible: Boolean(modelData.detail && modelData.detail.length > 0)
-                                                    text: modelData.detail || ""
-                                                    color: root.secondaryText
-                                                    font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                            QQC2.Label {
+                                                visible: Boolean(primaryCol.parent.primaryItem && primaryCol.parent.primaryItem.detail && primaryCol.parent.primaryItem.detail.length > 0)
+                                                text: primaryCol.parent.primaryItem ? (primaryCol.parent.primaryItem.detail || "") : ""
+                                                color: root.secondaryText
+                                                font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                wrapMode: Text.WordWrap
+                                                Layout.fillWidth: true
+                                            }
+                                        }
+                                    }
+
+                                    // Secondary balance cards in 2 columns
+                                    GridLayout {
+                                        visible: providerCard.otherMetrics.length > 1
+                                        Layout.fillWidth: true
+                                        columns: 2
+                                        columnSpacing: 8
+                                        rowSpacing: 8
+
+                                        Repeater {
+                                            model: providerCard.otherMetrics.slice(1)
+
+                                            delegate: Rectangle {
+                                                required property var modelData
+                                                Layout.fillWidth: true
+                                                implicitHeight: secCol.implicitHeight + Kirigami.Units.mediumSpacing * 2
+                                                radius: 12
+                                                color: Qt.rgba(Kirigami.Theme.textColor.r, Kirigami.Theme.textColor.g, Kirigami.Theme.textColor.b, 0.035)
+
+                                                ColumnLayout {
+                                                    id: secCol
+                                                    anchors.fill: parent
+                                                    anchors.margins: Kirigami.Units.mediumSpacing
+                                                    spacing: 2
+
+                                                    QQC2.Label {
+                                                        Layout.fillWidth: true
+                                                        text: modelData.label || ""
+                                                        color: root.secondaryText
+                                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    QQC2.Label {
+                                                        Layout.fillWidth: true
+                                                        text: modelData.value || "--"
+                                                        font.pointSize: Kirigami.Theme.defaultFont.pointSize + 2
+                                                        font.weight: Font.DemiBold
+                                                        elide: Text.ElideRight
+                                                    }
+
+                                                    QQC2.Label {
+                                                        visible: Boolean(modelData.detail && modelData.detail.length > 0)
+                                                        Layout.fillWidth: true
+                                                        text: modelData.detail || ""
+                                                        color: root.secondaryText
+                                                        font.pointSize: Kirigami.Theme.smallFont.pointSize
+                                                        elide: Text.ElideRight
+                                                    }
                                                 }
                                             }
                                         }

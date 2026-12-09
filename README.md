@@ -24,9 +24,9 @@ AI Usage Indicator brings real-time AI service usage limits and API credit balan
 
 ## Features
 
-- **Multi-window panel readout**: Display all quota windows simultaneously (e.g., `100%/46%` for 5-hour and 7-day limits) or switch to primary-only mode, with optional panel icons and low-quota color alerts.
-- **Detailed quota dashboard**: OriginOS-inspired hero header, animated ring gauges for percentage windows, remaining/used breakdown, exact local reset timestamps with live countdowns, Codex reset-credit counts and expiry, and itemized currency balances.
-- **Flexible credential management**: Configure credentials directly in **Settings → Credentials**, or leave fields blank to fall back to `~/.config/ai-usage-indicator/env`, environment variables, or CLI login files.
+- **Multi-window panel readout**: Separate 5-hour and weekly quota display in stacked (two-line), inline (`5h 100% · 7d 46%`), or compact (`100%/46%`) styles, with configurable Antigravity core model group (Gemini, Claude/GPT, or both), optional panel icons, and per-window low-quota alerts.
+- **Detailed quota dashboard**: OriginOS-inspired hero header, 2-column ring gauge grid for percentage windows, remaining/used breakdown, two-line reset timestamps with live countdowns, Codex reset-credit counts and expiry, itemized currency balances, and configurable popup columns.
+- **OriginOS-style settings & credential management**: Grouped card-based **Sources**, **Panel Layout**, and **Credentials** settings; leave any credential blank to fall back to `~/.config/ai-usage-indicator/env`, environment variables, or CLI login files.
 - **Zero-telemetry local execution**: All API queries run locally on your machine using your own credentials.
 
 ## Supported Providers
@@ -55,12 +55,12 @@ AI Usage Indicator brings real-time AI service usage limits and API credit balan
 
 **Recommended (from GitHub Releases):**
 
-Download `ai-usage-indicator-plasma-v1.1.0.plasmoid` from [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) and install it:
+Download `ai-usage-indicator-plasma-v1.2.0.plasmoid` from [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) and install it:
 
 ```bash
-kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.1.0.plasmoid
+kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.2.0.plasmoid
 # To upgrade an existing installation:
-# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.1.0.plasmoid
+# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.2.0.plasmoid
 ```
 
 **From source:**

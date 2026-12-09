@@ -61,7 +61,7 @@ Item {
     QQC2.Label {
         anchors.centerIn: parent
         text: gauge.centerText
-        font.pointSize: Kirigami.Theme.defaultFont.pointSize + 3
+        font.pointSize: Kirigami.Theme.defaultFont.pointSize + 1
         font.weight: Font.DemiBold
     }
 }

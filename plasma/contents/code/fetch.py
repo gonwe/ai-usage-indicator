@@ -186,7 +186,7 @@ def epoch_ms(value):
     return int(result * 1000 if result < 10_000_000_000 else result)
 
 
-def metric(label, value, remaining=None, detail="", reset_at=None, used=None, kind="percent", short="", progress=None):
+def metric(label, value, remaining=None, detail="", reset_at=None, used=None, kind="percent", short="", progress=None, window="", group=""):
     rem_pct = number(remaining)
     used_pct = number(used)
     if rem_pct is not None:
@@ -207,6 +207,8 @@ def metric(label, value, remaining=None, detail="", reset_at=None, used=None, ki
         "label": label,
         "short": short,
         "kind": kind,
+        "window": window,
+        "group": group,
         "value": value,
         "remaining": round(rem_pct, 1) if rem_pct is not None else None,
         "used": round(used_pct, 1) if used_pct is not None else None,
@@ -314,7 +316,8 @@ def codex_window(value, fallback_label, short_label):
     if duration is None:
         duration = 300 if fallback_label == "5小时" else 10080
     reset_at = epoch_ms(value.get("resetsAt"))
-    return metric(fallback_label, f"{remaining:.0f}%", remaining, "", reset_at, used=used, kind="percent", short=short_label), duration
+    win_id = "5h" if fallback_label == "5小时" else ("7d" if fallback_label == "7天" else "")
+    return metric(fallback_label, f"{remaining:.0f}%", remaining, "", reset_at, used=used, kind="percent", short=short_label, window=win_id), duration
 
 
 def fetch_codex_reset_credits_http(env=None):
@@ -509,7 +512,8 @@ def collect_claude(env):
             continue
         used = max(0.0, min(100.0, used))
         remaining = max(0.0, min(100.0, 100.0 - used))
-        metrics.append(metric(label, f"{remaining:.0f}%", remaining, "", win.get("resets_at"), used=used, kind="percent", short=short_lbl))
+        win_id = "5h" if key == "five_hour" else ("7d" if key == "seven_day" else "")
+        metrics.append(metric(label, f"{remaining:.0f}%", remaining, "", win.get("resets_at"), used=used, kind="percent", short=short_lbl, window=win_id))
 
     if not metrics:
         return provider_result("claude", error="Claude Code 暂无额度数据")
@@ -560,25 +564,22 @@ def collect_antigravity(env):
         return provider_result("antigravity", error="Antigravity 暂无额度数据")
 
     group_names = {
-        "Gemini Models": "Gemini",
-        "Claude and GPT models": "Claude/GPT",
+        "Gemini Models": ("Gemini", "gemini"),
+        "Claude and GPT models": ("Claude/GPT", "claude"),
     }
     window_order = {"5h": 0, "weekly": 1}
 
     metrics = []
-    panel_values = []
     overall_min_rem = None
     overall_min_val = ""
 
     for grp in groups:
         g = record(grp)
         raw_name = str(g.get("name") or "").strip()
-        short_group = group_names.get(raw_name, raw_name or "Model")
+        short_group, group_id = group_names.get(raw_name, (raw_name or "Model", raw_name.lower() if raw_name else ""))
         buckets = [record(b) for b in (g.get("buckets") or []) if isinstance(b, dict)]
         buckets.sort(key=lambda b: window_order.get(str(b.get("window") or "").lower(), 99))
 
-        group_min_rem = None
-        group_min_val = ""
         for b in buckets:
             frac = number(b.get("remaining_fraction"))
             if frac is None:
@@ -590,31 +591,38 @@ def collect_antigravity(env):
             win_lower = win.lower()
             if win_lower == "5h":
                 win_label = "5小时"
+                win_id = "5h"
             elif win_lower == "weekly":
                 win_label = "7天"
+                win_id = "7d"
             else:
                 win_label = str(b.get("name") or win or "额度")
+                win_id = win_lower
             label = f"{short_group} {win_label}"
             short_lbl = f"{short_group} {win or win_label}"
             reset_ms = epoch_ms(b.get("reset_time"))
             if reset_ms is not None and reset_ms <= 0:
                 reset_ms = None
-            metrics.append(metric(label, val_str, rem, "", reset_ms, used=used, kind="percent", short=short_lbl))
-            if group_min_rem is None or rem < group_min_rem:
-                group_min_rem = rem
-                group_min_val = val_str
+            metrics.append(metric(label, val_str, rem, "", reset_ms, used=used, kind="percent", short=short_lbl, window=win_id, group=group_id))
             if overall_min_rem is None or rem < overall_min_rem:
                 overall_min_rem = rem
                 overall_min_val = val_str
-        if group_min_val:
-            panel_values.append(group_min_val)
 
     if not metrics:
         return provider_result("antigravity", error="Antigravity 返回了空配额")
 
+    gemini_metrics = [m for m in metrics if m["group"] == "gemini"]
+    if gemini_metrics:
+        panel_values = [m["value"] for m in gemini_metrics]
+        gemini_min = min(gemini_metrics, key=lambda m: m["remaining"] if m["remaining"] is not None else 999.0)
+        panel_value = gemini_min["value"]
+    else:
+        panel_values = [m["value"] for m in metrics]
+        panel_value = overall_min_val
+
     return provider_result(
         "antigravity", True, metrics=metrics,
-        panel_value=overall_min_val, panel_values=panel_values,
+        panel_value=panel_value, panel_values=panel_values,
     )
 
 
@@ -733,10 +741,11 @@ def collect_zai(env):
         detail = ""
         if current is not None and total is not None:
             detail = f"已使用 {current:,.0f} / {total:,.0f}"
+        win_id = kind if kind in ("5h", "7d") else ""
         metrics.append(metric(
             label, "--" if remaining is None else f"{remaining:.0f}%",
             remaining, detail, limit.get("nextResetTime"),
-            used=raw_used, kind="percent", short=short_lbl,
+            used=raw_used, kind="percent", short=short_lbl, window=win_id,
         ))
     success = record(payload).get("success") is not False
     if not success:
@@ -799,9 +808,10 @@ def collect_opencode(env):
         window = parse_opencode_window(html, key + "Usage", now_ms)
         if window:
             remain = window["remaining"]
+            win_id = "5h" if key == "rolling" else ("7d" if key == "weekly" else ("monthly" if key == "monthly" else ""))
             metrics.append(metric(
                 label, f"{remain:.0f}%", remain, "", window["resetAt"],
-                used=window["used"], kind="percent", short=short_lbl,
+                used=window["used"], kind="percent", short=short_lbl, window=win_id,
             ))
     if not metrics:
         return provider_result("opencode-go", error="无法读取 OpenCode Go 额度；请检查工作区和登录 Cookie")

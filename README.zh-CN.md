@@ -24,9 +24,9 @@ AI Usage Indicator 将各类 AI 服务的限流周期与 API 余额直接展示�
 
 ## 功能特性
 
-- **面板多窗口显示**：支持在任务栏同时显示多个时间窗口（如 5 小时 / 7 天限额显示为 `100%/46%`），也可切换为仅显示主要值，并支持开关面板图标与低额度警告色。
-- **详细额度弹窗**：采用 OriginOS 风格视觉设计，包含顶部状态横幅、环形进度条、剩余与已用比例、精确本地重置时间与实时倒计时、Codex 重置次数与到期时间、余额分项卡片。
-- **灵活的凭据管理**：支持在 **设置 → 凭据设置** 中直接填写，留空时自动回退至 `~/.config/ai-usage-indicator/env`、系统环境变量或各 CLI 默认凭据文件。
+- **面板多窗口与可配置布局**：支持将 5 小时与周额度分开展示，提供双行堆叠（`5h` / `7d` 上下排列）、单行分隔（`5h 100% · 7d 46%`）与极简斜杠（`100%/46%`）三种排版；支持选择 Antigravity 状态栏核心模型组（Gemini 优先 / Claude/GPT 优先 / 两组概览）以及开关面板图标。
+- **详细额度弹窗**：采用 OriginOS 风格视觉设计，包含顶部渐变横幅、双列环形进度条网格、剩余与已用比例、两行防断行重置时间与实时倒计时、Codex 重置次数与到期时间、主次分明的余额卡片，并支持自定义弹窗列数。
+- **OriginOS 风格设置页**：分组圆角卡片式 **来源设置**、**状态栏布局** 与 **凭据设置**；所有凭据均支持界面填写或留空自动回退至 `~/.config/ai-usage-indicator/env`、系统环境变量或各 CLI 默认凭据文件。
 - **纯本地运行**：无任何遥测，所有请求仅在本地直接发往对应服务商接口。
 
 ## 支持的数据来源
@@ -55,12 +55,12 @@ AI Usage Indicator 将各类 AI 服务的限流周期与 API 余额直接展示�
 
 **推荐方式（从 GitHub Releases 下载）：**
 
-前往 [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) 下载 `ai-usage-indicator-plasma-v1.1.0.plasmoid`，然后执行：
+前往 [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) 下载 `ai-usage-indicator-plasma-v1.2.0.plasmoid`，然后执行：
 
 ```bash
-kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.1.0.plasmoid
+kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.2.0.plasmoid
 # 若已安装需要更新：
-# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.1.0.plasmoid
+# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.2.0.plasmoid
 ```
 
 **从源码安装：**

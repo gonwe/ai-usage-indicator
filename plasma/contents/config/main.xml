@@ -13,7 +13,10 @@
     <entry name="showDeepSeek" type="bool"><default>true</default></entry>
     <entry name="showKimi" type="bool"><default>false</default></entry>
     <entry name="showOpenRouter" type="bool"><default>false</default></entry>
-    <entry name="panelDisplayMode" type="String"><default>all</default></entry>
+    <entry name="panelDisplayMode" type="String"><default>dual</default></entry>
+    <entry name="panelLayoutStyle" type="String"><default>stacked</default></entry>
+    <entry name="antigravityPanelGroup" type="String"><default>gemini</default></entry>
+    <entry name="popupColumns" type="String"><default>auto</default></entry>
     <entry name="showPanelIcons" type="bool"><default>true</default></entry>
     <entry name="refreshIntervalMinutes" type="int">
       <default>5</default>
