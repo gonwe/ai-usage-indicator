@@ -6,7 +6,7 @@
   <group name="General">
     <entry name="showCodex" type="bool"><default>true</default></entry>
     <entry name="showClaude" type="bool"><default>false</default></entry>
-    <entry name="showGemini" type="bool"><default>false</default></entry>
+    <entry name="showAntigravity" type="bool"><default>true</default></entry>
     <entry name="showCopilot" type="bool"><default>false</default></entry>
     <entry name="showZai" type="bool"><default>false</default></entry>
     <entry name="showOpenCodeGo" type="bool"><default>false</default></entry>
@@ -22,9 +22,7 @@
     </entry>
     <entry name="codexAuthPath" type="String"><default></default></entry>
     <entry name="claudeOAuthToken" type="String"><default></default></entry>
-    <entry name="geminiCredsPath" type="String"><default></default></entry>
-    <entry name="geminiClientId" type="String"><default></default></entry>
-    <entry name="geminiClientSecret" type="String"><default></default></entry>
+    <entry name="antigravityCliPath" type="String"><default></default></entry>
     <entry name="zaiApiKey" type="String"><default></default></entry>
     <entry name="opencodeWorkspaceId" type="String"><default></default></entry>
     <entry name="opencodeAuthCookie" type="String"><default></default></entry>

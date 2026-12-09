@@ -10,9 +10,7 @@ Item {
 
     property alias cfg_codexAuthPath: codexAuthPathField.text
     property alias cfg_claudeOAuthToken: claudeTokenField.text
-    property alias cfg_geminiCredsPath: geminiCredsPathField.text
-    property alias cfg_geminiClientId: geminiClientIdField.text
-    property alias cfg_geminiClientSecret: geminiClientSecretField.text
+    property alias cfg_antigravityCliPath: antigravityCliPathField.text
     property alias cfg_zaiApiKey: zaiApiKeyField.text
     property alias cfg_opencodeWorkspaceId: opencodeWorkspaceField.text
     property alias cfg_opencodeAuthCookie: opencodeCookieField.text
@@ -65,28 +63,14 @@ Item {
 
             Kirigami.Heading {
                 Kirigami.FormData.isSection: true
-                text: "Gemini CLI"
+                text: "Antigravity"
             }
 
             QQC2.TextField {
-                id: geminiCredsPathField
-                Kirigami.FormData.label: "凭据文件路径:"
+                id: antigravityCliPathField
+                Kirigami.FormData.label: "agy 路径:"
                 Layout.fillWidth: true
-                placeholderText: "留空默认 ~/.gemini/oauth_creds.json"
-            }
-
-            QQC2.TextField {
-                id: geminiClientIdField
-                Kirigami.FormData.label: "OAuth Client ID:"
-                Layout.fillWidth: true
-                placeholderText: "可选，留空默认读取 GEMINI_OAUTH_CLIENT_ID"
-            }
-
-            Kirigami.PasswordField {
-                id: geminiClientSecretField
-                Kirigami.FormData.label: "OAuth Client Secret:"
-                Layout.fillWidth: true
-                placeholderText: "可选，留空默认读取 GEMINI_OAUTH_CLIENT_SECRET"
+                placeholderText: "留空默认自动查找 agy（需先运行 agy 登录）"
             }
 
             Kirigami.Heading {

@@ -23,7 +23,7 @@ USER_AGENT = "ai-usage-indicator/1.0.0"
 PROVIDERS = {
     "codex": ("Codex", "读取已登录 Codex CLI 的额度限制"),
     "claude": ("Claude Code", "读取已登录 Claude Code 的订阅额度"),
-    "gemini": ("Gemini CLI", "读取已登录 Gemini CLI 的模型配额"),
+    "antigravity": ("Antigravity", "读取已登录 Antigravity CLI (agy) 的模型配额"),
     "copilot": ("GitHub Copilot", "读取已登录 GitHub CLI 的高级请求额度"),
     "zai": ("Z.ai", "Coding Plan 额度周期"),
     "opencode-go": ("OpenCode Go", "工作区用量限制"),
@@ -45,17 +45,13 @@ ALLOWED_ENV = {
     "MOONSHOT_API_KEY",
     "MOONSHOT_API_BASE",
     "OPENROUTER_API_KEY",
-    "GEMINI_OAUTH_CLIENT_ID",
-    "GEMINI_OAUTH_CLIENT_SECRET",
     "CODEX_AUTH_PATH",
-    "GEMINI_OAUTH_CREDS_PATH",
+    "ANTIGRAVITY_CLI_PATH",
 }
 KCONFIG_KEY_MAP = {
     "codexAuthPath": "CODEX_AUTH_PATH",
     "claudeOAuthToken": "CLAUDE_CODE_OAUTH_TOKEN",
-    "geminiCredsPath": "GEMINI_OAUTH_CREDS_PATH",
-    "geminiClientId": "GEMINI_OAUTH_CLIENT_ID",
-    "geminiClientSecret": "GEMINI_OAUTH_CLIENT_SECRET",
+    "antigravityCliPath": "ANTIGRAVITY_CLI_PATH",
     "zaiApiKey": "Z_AI_API_KEY",
     "opencodeWorkspaceId": "OPENCODE_GO_WORKSPACE_ID",
     "opencodeAuthCookie": "OPENCODE_GO_AUTH_COOKIE",
@@ -537,116 +533,88 @@ def collect_claude(env):
     )
 
 
-def collect_gemini(env):
-    custom_path = env.get("GEMINI_OAUTH_CREDS_PATH", "").strip()
-    cred_path = Path(custom_path).expanduser() if custom_path else (HOME / ".gemini" / "oauth_creds.json")
-    if not cred_path.is_file():
-        return provider_result("gemini", error="未找到 Gemini CLI 凭据，请运行 gemini 登录")
+def collect_antigravity(env):
+    custom_cli = env.get("ANTIGRAVITY_CLI_PATH", "").strip()
+    executable = str(Path(custom_cli).expanduser()) if custom_cli else (shutil.which("agy", path=env.get("PATH")) or "/usr/bin/agy")
+    if not Path(executable).is_file():
+        return provider_result("antigravity", error="未找到 Antigravity CLI（agy），请先安装并登录")
+    child_env = os.environ.copy()
+    child_env.update(env)
     try:
-        creds = json.loads(cred_path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeError, json.JSONDecodeError):
-        return provider_result("gemini", error="无法读取 Gemini CLI 凭据文件")
+        completed = subprocess.run(
+            [executable, "usage", "--json"],
+            capture_output=True, text=True, timeout=25, env=child_env, check=True,
+        )
+        payload = json.loads(completed.stdout)
+    except subprocess.TimeoutExpired:
+        return provider_result("antigravity", error="Antigravity 额度请求超时")
+    except (OSError, subprocess.CalledProcessError, UnicodeError, json.JSONDecodeError):
+        return provider_result("antigravity", error="Antigravity 额度暂不可用，请检查 agy 登录状态")
 
-    access_token = str(creds.get("access_token") or "").strip()
-    refresh_token = str(creds.get("refresh_token") or "").strip()
-    expiry_ms = epoch_ms(creds.get("expiry_date"))
-    now_ms = int(time.time() * 1000)
+    data = record(record(payload).get("command")).get("data")
+    if not isinstance(data, dict):
+        data = record(payload).get("data")
+    data = record(data)
+    groups = data.get("groups")
+    if not isinstance(groups, list) or not groups:
+        return provider_result("antigravity", error="Antigravity 暂无额度数据")
 
-    if not access_token or (expiry_ms is not None and now_ms >= expiry_ms - 60_000):
-        client_id = env.get("GEMINI_OAUTH_CLIENT_ID", "").strip()
-        client_secret = env.get("GEMINI_OAUTH_CLIENT_SECRET", "").strip()
-        if not refresh_token or not client_id or not client_secret:
-            return provider_result("gemini", error="Gemini 登录已过期，请运行 gemini 刷新登录")
-        try:
-            form = urllib.parse.urlencode({
-                "grant_type": "refresh_token",
-                "refresh_token": refresh_token,
-                "client_id": client_id,
-                "client_secret": client_secret,
-            }).encode("utf-8")
-            raw = post_url(
-                "https://oauth2.googleapis.com/token",
-                form,
-                {"Content-Type": "application/x-www-form-urlencoded", "Accept": "application/json", "User-Agent": USER_AGENT},
-            )
-            refreshed = json.loads(raw.decode("utf-8"))
-            access_token = str(refreshed.get("access_token") or "").strip()
-        except Exception:
-            return provider_result("gemini", error="Gemini 登录已过期，请运行 gemini 重新登录")
-
-    if not access_token:
-        return provider_result("gemini", error="Gemini CLI 凭据无效，请运行 gemini 重新登录")
-
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json",
-        "Accept": "application/json",
-        "User-Agent": USER_AGENT,
+    group_names = {
+        "Gemini Models": "Gemini",
+        "Claude and GPT models": "Claude/GPT",
     }
-    try:
-        load_body = json.dumps({
-            "metadata": {"ideType": "IDE_UNSPECIFIED", "platform": "PLATFORM_UNSPECIFIED", "pluginType": "GEMINI"}
-        }).encode("utf-8")
-        load_raw = post_url("https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist", load_body, headers)
-        load_data = record(json.loads(load_raw.decode("utf-8")))
-    except urllib.error.HTTPError as exc:
-        if exc.code in (401, 403):
-            return provider_result("gemini", error="Gemini 登录已过期，请运行 gemini 重新登录")
-        return provider_result("gemini", error="Gemini CLI 配额暂不可用")
-    except Exception:
-        return provider_result("gemini", error="Gemini CLI 配额暂不可用")
-
-    proj_field = load_data.get("cloudaicompanionProject")
-    if isinstance(proj_field, dict):
-        project_id = str(proj_field.get("id") or "").strip()
-    else:
-        project_id = str(proj_field or "").strip()
-    tier_name = str(record(load_data.get("currentTier")).get("name") or "").strip()
-
-    try:
-        quota_body = json.dumps({"project": project_id} if project_id else {}).encode("utf-8")
-        quota_raw = post_url("https://cloudcode-pa.googleapis.com/v1internal:retrieveUserQuota", quota_body, headers)
-        quota_data = record(json.loads(quota_raw.decode("utf-8")))
-    except Exception:
-        return provider_result("gemini", error="Gemini CLI 配额获取失败")
-
-    buckets = quota_data.get("buckets")
-    if not isinstance(buckets, list) or not buckets:
-        return provider_result("gemini", error="Gemini CLI 暂无配额数据")
-
-    by_model = {}
-    for item in buckets:
-        b = record(item)
-        model_id = str(b.get("modelId") or "").strip()
-        frac = number(b.get("remainingFraction"))
-        if not model_id or frac is None:
-            continue
-        if model_id not in by_model or frac < by_model[model_id]["frac"]:
-            by_model[model_id] = {
-                "frac": frac,
-                "resetTime": b.get("resetTime"),
-                "tokenType": str(b.get("tokenType") or "").strip(),
-            }
-
-    if not by_model:
-        return provider_result("gemini", error="Gemini CLI 返回了空配额")
+    window_order = {"5h": 0, "weekly": 1}
 
     metrics = []
-    min_rem = None
-    min_val = ""
-    for model_id, info in by_model.items():
-        rem = max(0.0, min(100.0, info["frac"] * 100.0))
-        used = max(0.0, min(100.0, 100.0 - rem))
-        val_str = f"{rem:.0f}%"
-        detail = info["tokenType"]
-        metrics.append(metric(model_id, val_str, rem, detail, info["resetTime"], used=used, kind="percent", short=model_id))
-        if min_rem is None or rem < min_rem:
-            min_rem = rem
-            min_val = val_str
+    panel_values = []
+    overall_min_rem = None
+    overall_min_val = ""
+
+    for grp in groups:
+        g = record(grp)
+        raw_name = str(g.get("name") or "").strip()
+        short_group = group_names.get(raw_name, raw_name or "Model")
+        buckets = [record(b) for b in (g.get("buckets") or []) if isinstance(b, dict)]
+        buckets.sort(key=lambda b: window_order.get(str(b.get("window") or "").lower(), 99))
+
+        group_min_rem = None
+        group_min_val = ""
+        for b in buckets:
+            frac = number(b.get("remaining_fraction"))
+            if frac is None:
+                continue
+            rem = max(0.0, min(100.0, frac * 100.0))
+            used = max(0.0, min(100.0, 100.0 - rem))
+            val_str = f"{rem:.0f}%"
+            win = str(b.get("window") or "").strip()
+            win_lower = win.lower()
+            if win_lower == "5h":
+                win_label = "5小时"
+            elif win_lower == "weekly":
+                win_label = "7天"
+            else:
+                win_label = str(b.get("name") or win or "额度")
+            label = f"{short_group} {win_label}"
+            short_lbl = f"{short_group} {win or win_label}"
+            reset_ms = epoch_ms(b.get("reset_time"))
+            if reset_ms is not None and reset_ms <= 0:
+                reset_ms = None
+            metrics.append(metric(label, val_str, rem, "", reset_ms, used=used, kind="percent", short=short_lbl))
+            if group_min_rem is None or rem < group_min_rem:
+                group_min_rem = rem
+                group_min_val = val_str
+            if overall_min_rem is None or rem < overall_min_rem:
+                overall_min_rem = rem
+                overall_min_val = val_str
+        if group_min_val:
+            panel_values.append(group_min_val)
+
+    if not metrics:
+        return provider_result("antigravity", error="Antigravity 返回了空配额")
 
     return provider_result(
-        "gemini", True, badge=tier_name,
-        metrics=metrics, panel_value=min_val, panel_values=[min_val] if min_val else [],
+        "antigravity", True, metrics=metrics,
+        panel_value=overall_min_val, panel_values=panel_values,
     )
 
 
@@ -1002,7 +970,7 @@ def collect_openrouter(env):
 COLLECTORS = {
     "codex": collect_codex,
     "claude": collect_claude,
-    "gemini": collect_gemini,
+    "antigravity": collect_antigravity,
     "copilot": collect_copilot,
     "zai": collect_zai,
     "opencode-go": collect_opencode,

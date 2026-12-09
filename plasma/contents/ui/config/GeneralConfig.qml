@@ -10,7 +10,7 @@ Item {
 
     property alias cfg_showCodex: codexToggle.checked
     property alias cfg_showClaude: claudeToggle.checked
-    property alias cfg_showGemini: geminiToggle.checked
+    property alias cfg_showAntigravity: antigravityToggle.checked
     property alias cfg_showCopilot: copilotToggle.checked
     property alias cfg_showZai: zaiToggle.checked
     property alias cfg_showOpenCodeGo: openCodeToggle.checked
@@ -70,17 +70,17 @@ Item {
         }
 
         RowLayout {
-            Kirigami.FormData.label: "Gemini CLI"
+            Kirigami.FormData.label: "Antigravity"
             Kirigami.Icon {
-                source: Qt.resolvedUrl("../../icons/gemini-symbolic.svg")
+                source: Qt.resolvedUrl("../../icons/antigravity-symbolic.svg")
                 isMask: true
                 Layout.preferredWidth: Kirigami.Units.iconSizes.small
                 Layout.preferredHeight: Kirigami.Units.iconSizes.small
             }
             QQC2.CheckBox {
-                id: geminiToggle
+                id: antigravityToggle
                 Layout.fillWidth: true
-                text: "Gemini CLI 已登录账户的模型配额"
+                text: "Antigravity CLI (agy) 模型配额"
             }
         }
 

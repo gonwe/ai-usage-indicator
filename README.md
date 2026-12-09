@@ -35,7 +35,7 @@ AI Usage Indicator brings real-time AI service usage limits and API credit balan
 | --- | --- | --- |
 | **Codex** | 5h & 7d remaining/used %, reset countdown, credits, reset-credit count & expiry | Logged-in Codex CLI (`codex app-server` / `~/.codex/auth.json`) |
 | **Claude Code** | 5h, 7d, 7d Opus, 7d Sonnet remaining/used %, extra usage | `~/.claude/.credentials.json` or `CLAUDE_CODE_OAUTH_TOKEN` |
-| **Gemini CLI** | Per-model remaining/used % quota & reset time | `~/.gemini/oauth_creds.json` |
+| **Antigravity** | 5h & weekly remaining/used % per model group (Gemini, Claude/GPT) & reset countdown | Logged-in Antigravity CLI (`agy usage --json`, v1.5.22+) |
 | **GitHub Copilot** | Premium interactions, chat, completions remaining % & counts | Logged-in GitHub CLI (`gh`) |
 | **Z.ai** | 5h & 7d Coding Plan remaining/used % & token counts | `Z_AI_API_KEY` |
 | **OpenCode Go** | 5h, 7d, monthly remaining/used % & reset countdown | `OPENCODE_GO_WORKSPACE_ID` & `OPENCODE_GO_AUTH_COOKIE` |
@@ -47,7 +47,7 @@ AI Usage Indicator brings real-time AI service usage limits and API credit balan
 
 - **KDE Plasma 6** (`kpackagetool6` / `plasmashell` 6.0+) and **Python 3.9+** for the Plasma widget.
 - **GNOME Shell 45+** for the GNOME extension.
-- Provider CLIs (`codex`, `gh`, `claude`, `gemini`) are all optional and only required if you enable the corresponding provider.
+- Provider CLIs (`codex`, `agy`, `gh`, `claude`) are all optional and only required if you enable the corresponding provider.
 
 ## Installation
 
@@ -55,12 +55,12 @@ AI Usage Indicator brings real-time AI service usage limits and API credit balan
 
 **Recommended (from GitHub Releases):**
 
-Download `ai-usage-indicator-plasma-v1.0.0.plasmoid` from [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) and install it:
+Download `ai-usage-indicator-plasma-v1.1.0.plasmoid` from [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) and install it:
 
 ```bash
-kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.0.0.plasmoid
+kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.1.0.plasmoid
 # To upgrade an existing installation:
-# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.0.0.plasmoid
+# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.1.0.plasmoid
 ```
 
 **From source:**
@@ -95,7 +95,7 @@ Precedence (highest to lowest):
 2. `~/.config/ai-usage-indicator/env`
 3. `~/.config/quota-glance/env`
 4. System environment variables (`~/.config/environment.d/*.conf`, `/etc/environment`, process env)
-5. Default CLI credential files (`~/.codex/auth.json`, `~/.claude/.credentials.json`, `~/.gemini/oauth_creds.json`, `gh` CLI)
+5. Default CLI credential files (`~/.codex/auth.json`, `~/.claude/.credentials.json`, `agy`, `gh` CLI)
 
 If you prefer environment files, create `~/.config/ai-usage-indicator/env` (never commit this file):
 
@@ -109,20 +109,18 @@ If you prefer environment files, create `~/.config/ai-usage-indicator/env` (neve
 | `MOONSHOT_API_KEY` | Kimi | For Kimi | Moonshot API key |
 | `MOONSHOT_API_BASE` | Kimi | Optional | API base URL (defaults to `https://api.moonshot.cn`; `.ai` uses USD) |
 | `OPENROUTER_API_KEY` | OpenRouter | For OpenRouter | OpenRouter API key |
-| `GEMINI_OAUTH_CLIENT_ID` | Gemini CLI | Optional | OAuth client ID for automatic in-memory token refresh |
-| `GEMINI_OAUTH_CLIENT_SECRET` | Gemini CLI | Optional | OAuth client secret for automatic in-memory token refresh |
+| `ANTIGRAVITY_CLI_PATH` | Antigravity | Optional | Custom path to the `agy` CLI binary (defaults to `agy` in `PATH` or `/usr/bin/agy`) |
 
-### Setting up Gemini CLI
+### Setting up Antigravity
 
-1. Install the official CLI: `npm install -g @google/gemini-cli`
-2. Run `gemini` and choose **Login with Google**.
-3. Credentials are stored in `~/.gemini/oauth_creds.json`.
-4. Enable **Gemini CLI** in the widget settings. When the access token expires, re-run `gemini` to refresh it, or optionally set `GEMINI_OAUTH_CLIENT_ID` and `GEMINI_OAUTH_CLIENT_SECRET` in your env file (or **Settings → Credentials**) for automatic in-memory refresh.
+1. Install Antigravity CLI (`v1.5.22+`) and sign in with your Google account by running `agy`.
+2. Verify that `agy usage --json` outputs your quota groups (note: `agy usage` is not available when signed in with a raw Gemini API key).
+3. Enable **Antigravity** in the widget settings.
 
 ## Privacy & Security
 
 - **Local-only processing**: All data collection and formatting run locally via `fetch.py`.
-- **Read-only credentials**: Credential files (`~/.codex/auth.json`, `~/.claude/.credentials.json`, `~/.gemini/oauth_creds.json`) are never modified or written back.
+- **Read-only credentials**: Credential files (`~/.codex/auth.json`, `~/.claude/.credentials.json`) are never modified or written back.
 - **Direct provider requests**: Network calls go only to the official endpoints of the providers you enable.
 - **No telemetry**: No analytics, tracking, or third-party relays are included. Never commit `.env` or credential files.
 
@@ -143,10 +141,8 @@ If you prefer environment files, create `~/.config/ai-usage-indicator/env` (neve
 
 ## FAQ
 
-- **Why is Antigravity not supported?**
-  Antigravity does not expose a public or documented quota API. Retrieving its quota would require extracting internal local language-server CSRF tokens to bypass local access controls, which this project will not do.
-- **Are Gemini CLI and Antigravity quotas the same?**
-  No. Gemini CLI quotas are tied to Google Cloud Code Assist (`~/.gemini/oauth_creds.json`) and are generally accounted separately from Antigravity quotas.
+- **How does Antigravity quota monitoring work?**
+  It runs the official `agy usage --json` command (available in Antigravity CLI v1.5.22+) and displays the 5-hour and weekly limits for each model group. Google account sign-in is required; raw Gemini API key authentication is not supported by `agy usage`.
 
 ## Project Structure
 

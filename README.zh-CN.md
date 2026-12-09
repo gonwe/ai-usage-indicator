@@ -35,7 +35,7 @@ AI Usage Indicator 将各类 AI 服务的限流周期与 API 余额直接展示�
 | --- | --- | --- |
 | **Codex** | 5 小时 / 7 天剩余与已用比例、重置倒计时、点数、重置次数与最近到期时间 | 已登录的 Codex CLI（`codex app-server` / `~/.codex/auth.json`） |
 | **Claude Code** | 5 小时、7 天、7 天 Opus、7 天 Sonnet 剩余与已用比例、额外用量 | `~/.claude/.credentials.json` 或 `CLAUDE_CODE_OAUTH_TOKEN` |
-| **Gemini CLI** | 各模型剩余与已用配额及重置时间 | `~/.gemini/oauth_creds.json` |
+| **Antigravity** | 各模型组（Gemini、Claude/GPT）5 小时与 7 天剩余/已用比例及重置倒计时 | 已登录的 Antigravity CLI（`agy usage --json`，v1.5.22+） |
 | **GitHub Copilot** | 高级请求、对话、代码补全剩余比例与次数 | 已登录的 GitHub CLI（`gh`） |
 | **Z.ai** | 5 小时 / 7 天 Coding Plan 剩余与已用比例、Token 用量 | `Z_AI_API_KEY` |
 | **OpenCode Go** | 5 小时、7 天、月度剩余与已用比例、重置倒计时 | `OPENCODE_GO_WORKSPACE_ID` 与 `OPENCODE_GO_AUTH_COOKIE` |
@@ -47,7 +47,7 @@ AI Usage Indicator 将各类 AI 服务的限流周期与 API 余额直接展示�
 
 - **KDE Plasma 插件**：KDE Plasma 6（`kpackagetool6` / `plasmashell` 6.0+）、Python 3.9+。
 - **GNOME 扩展**：GNOME Shell 45+。
-- 各服务商 CLI（`codex`、`gh`、`claude`、`gemini`）均为可选，仅在启用对应来源时需要。
+- 各服务商 CLI（`codex`、`agy`、`gh`、`claude`）均为可选，仅在启用对应来源时需要。
 
 ## 安装方式
 
@@ -55,12 +55,12 @@ AI Usage Indicator 将各类 AI 服务的限流周期与 API 余额直接展示�
 
 **推荐方式（从 GitHub Releases 下载）：**
 
-前往 [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) 下载 `ai-usage-indicator-plasma-v1.0.0.plasmoid`，然后执行：
+前往 [GitHub Releases](https://github.com/gonwe/ai-usage-indicator/releases) 下载 `ai-usage-indicator-plasma-v1.1.0.plasmoid`，然后执行：
 
 ```bash
-kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.0.0.plasmoid
+kpackagetool6 -t Plasma/Applet -i ai-usage-indicator-plasma-v1.1.0.plasmoid
 # 若已安装需要更新：
-# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.0.0.plasmoid
+# kpackagetool6 -t Plasma/Applet -u ai-usage-indicator-plasma-v1.1.0.plasmoid
 ```
 
 **从源码安装：**
@@ -95,7 +95,7 @@ gnome-extensions enable ai-usage@gonwex-gmail.com
 2. `~/.config/ai-usage-indicator/env`
 3. `~/.config/quota-glance/env`
 4. 系统环境变量（`~/.config/environment.d/*.conf`、`/etc/environment`、进程环境）
-5. 各 CLI 默认凭据文件（`~/.codex/auth.json`、`~/.claude/.credentials.json`、`~/.gemini/oauth_creds.json`、`gh` CLI）
+5. 各 CLI 默认凭据文件（`~/.codex/auth.json`、`~/.claude/.credentials.json`、`agy`、`gh` CLI）
 
 若偏好使用环境变量文件，可在 `~/.config/ai-usage-indicator/env` 中写入所需变量（切勿提交任何密钥文件）：
 
@@ -109,20 +109,18 @@ gnome-extensions enable ai-usage@gonwex-gmail.com
 | `MOONSHOT_API_KEY` | Kimi | 启用时必需 | Moonshot API Key |
 | `MOONSHOT_API_BASE` | Kimi | 可选 | API 地址前缀（默认 `https://api.moonshot.cn`，含 `.ai` 时使用 USD） |
 | `OPENROUTER_API_KEY` | OpenRouter | 启用时必需 | OpenRouter API Key |
-| `GEMINI_OAUTH_CLIENT_ID` | Gemini CLI | 可选 | 用于内存自动刷新 Gemini 令牌的 OAuth Client ID |
-| `GEMINI_OAUTH_CLIENT_SECRET` | Gemini CLI | 可选 | 用于内存自动刷新 Gemini 令牌的 OAuth Client Secret |
+| `ANTIGRAVITY_CLI_PATH` | Antigravity | 可选 | 自定义 `agy` 可执行文件路径（默认在 `PATH` 或 `/usr/bin/agy` 查找） |
 
-### 配置 Gemini CLI
+### 配置 Antigravity
 
-1. 安装官方 CLI：`npm install -g @google/gemini-cli`
-2. 运行 `gemini` 并选择 **Login with Google** 完成登录。
-3. 凭据将保存在 `~/.gemini/oauth_creds.json`。
-4. 在插件设置中勾选 **Gemini CLI**。当 access token 过期后，需重新运行 `gemini` 刷新登录；如需自动刷新，可在 env 文件（或 **设置 → 凭据设置**）中可选配置 `GEMINI_OAUTH_CLIENT_ID` 与 `GEMINI_OAUTH_CLIENT_SECRET`。
+1. 安装 Antigravity CLI（`v1.5.22+`）并运行 `agy` 使用 Google 账号登录。
+2. 确认终端运行 `agy usage --json` 可以输出配额数据（注意：使用纯 Gemini API Key 登录时不支持 `agy usage` 命令）。
+3. 在插件设置中勾选 **Antigravity** 即可。
 
 ## 隐私与安全
 
 - **仅本地处理**：数据采集与格式化全部由本地 `fetch.py` 执行。
-- **凭据只读**：不会修改或回写 `~/.codex/auth.json`、`~/.claude/.credentials.json`、`~/.gemini/oauth_creds.json` 等凭据文件。
+- **凭据只读**：不会修改或回写 `~/.codex/auth.json`、`~/.claude/.credentials.json` 等凭据文件。
 - **直连官方接口**：仅请求你启用的服务商官方 API，无第三方中转或遥测统计。
 
 ## 故障排查
@@ -142,10 +140,8 @@ gnome-extensions enable ai-usage@gonwex-gmail.com
 
 ## 常见问题
 
-- **为什么不支持 Antigravity？**
-  Antigravity 目前没有公开或文档化的额度查询 API，网上的查询方式需要读取本地语言服务进程的 CSRF 令牌来调用内部 RPC，属于绕过本地访问保护，因此本项目不予实现。
-- **Gemini CLI 的额度和 Antigravity 是一样的吗？**
-  一般不是同一个。Gemini CLI 额度绑定在 Google Cloud Code Assist（`~/.gemini/oauth_creds.json`），通常与 Antigravity 的额度分开计算。
+- **Antigravity 额度是如何获取的？**
+  插件直接调用官方 Antigravity CLI（`v1.5.22+`）提供的 `agy usage --json` 命令读取各模型组的 5 小时和 7 天配额。该命令需要使用 Google 账号登录，不支持纯 Gemini API Key 登录模式。
 
 ## 项目结构
 

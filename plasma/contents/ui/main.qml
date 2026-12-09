@@ -14,7 +14,7 @@ PlasmoidItem {
     readonly property var providerDefinitions: [
         { id: "codex", name: "Codex", configKey: "showCodex" },
         { id: "claude", name: "Claude Code", configKey: "showClaude" },
-        { id: "gemini", name: "Gemini CLI", configKey: "showGemini" },
+        { id: "antigravity", name: "Antigravity", configKey: "showAntigravity" },
         { id: "copilot", name: "GitHub Copilot", configKey: "showCopilot" },
         { id: "zai", name: "Z.ai", configKey: "showZai" },
         { id: "opencode-go", name: "OpenCode Go", configKey: "showOpenCodeGo" },
